@@ -330,12 +330,15 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
       <h3>当番希望日・指導可能日の回答期限</h3>
       <label style="margin:0;color:var(--text);font-size:15px"><input type="checkbox" id="dutyOn" style="width:auto"> 「当番希望日」を保護者に、「指導可能日」を指導者に表示する</label>
       <div class="meta" id="dutyOnMsg"></div>
-      <div id="dutyDlBox" class="hidden">
+      <div id="dutyDlBox">
+        <label style="margin:8px 0 0;color:var(--text);font-size:15px"><input type="checkbox" id="dutyNoDl" style="width:auto"> 回答期限を設定しない(チェック中は期限なしで表示し続けます)</label>
+        <div id="dutyDlRow">
         <label>回答期限(過ぎると自動で非表示になります)</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input type="datetime-local" id="dutyDl" style="width:auto;min-width:190px">
           <button class="primary" id="dutyDlSave">設定</button>
           <button id="dutyDlClear">解除</button>
+        </div>
         </div>
       </div>
     </div>
@@ -1559,8 +1562,10 @@ function renderEscortDl(){
 function renderDutyCtl(){
   const dl = dutyDeadline();
   $('dutyOn').checked = dutyTabOn();
-  $('dutyOnMsg').textContent = dutyTabOn() ? `保護者・指導者に表示しています。${dl ? `(回答期限：${fmtDl(dl)})` : '(回答期限なし)'}` : '現在は非表示です。オンにすると回答期限を設定できます。';
-  $('dutyDlBox').classList.toggle('hidden', !dutyTabOn());
+  const noDl = !!me()?.dutyNoDl && dutyTabOn();
+  $('dutyOnMsg').textContent = dutyTabOn() ? `保護者・指導者に表示しています。${dl ? `(回答期限：${fmtDl(dl)})` : '(回答期限なし)'}` : '現在は非表示です。オンにするか「回答期限を設定しない」にチェックを入れると表示されます。';
+  $('dutyNoDl').checked = noDl;
+  $('dutyDlRow').classList.toggle('hidden', !dutyTabOn() || noDl);
   if (!S.dutyDlDirty) $('dutyDl').value = dl ? `${ymd(new Date(dl))}T${fmtAt(dl).split(' ')[1]}` : '';
 }
 function renderAtt(){
@@ -1721,19 +1726,31 @@ const saveErr = err => alert('保存できませんでした：' + (err?.code ==
 // 「当番希望日」タブの表示オン／オフ(マスターのアカウント情報に保存。未設定はオフ)
 // 回答の締切日時(dutyDeadline)を過ぎたら、オンのままでも非表示として扱う
 const dutyMasters = () => S.users.filter(u => (u.email === MASTER_EMAIL || u.role === 'master') && u.dutyTabOn === true);
-const dlPassed = u => !!u.dutyDeadline && Date.now() >= u.dutyDeadline;
+// 「回答期限を設定しない」(dutyNoDl)にチェックが入っていれば、期限切れにならない
+const dlPassed = u => !u.dutyNoDl && !!u.dutyDeadline && Date.now() >= u.dutyDeadline;
 const dutyTabOn = () => dutyMasters().some(u => !dlPassed(u));
-const dutyDeadline = () => dutyMasters().find(u => !dlPassed(u))?.dutyDeadline || 0;
+const dutyDeadline = () => { const u = dutyMasters().find(u => !dlPassed(u)); return u && !u.dutyNoDl ? u.dutyDeadline || 0 : 0; };
 const fmtDl = t => { const d = new Date(t); return `${d.getMonth()+1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 $('dutyOn').onchange = async () => {
   if (!isMaster()) return;
   const on = $('dutyOn').checked;
   // 締切を過ぎた状態で再びオンにしたときは、古い締切を解除
-  const patch = on && dlPassed(me() || {}) ? {dutyTabOn:on, dutyDeadline:0} : {dutyTabOn:on};
+  const patch = on && dlPassed(me() || {}) ? {dutyTabOn:on, dutyDeadline:0} : on ? {dutyTabOn:on} : {dutyTabOn:on, dutyNoDl:false};
   try {
     await store.update('users', S.auth.uid, patch);
     log(`「当番希望日」を${on ? '表示(オン)' : '非表示(オフ)'}に変更`);
   } catch (err) { saveErr(err); render(); }
+};
+// 「回答期限を設定しない」：チェックすると期限を消して表示(オン)にする
+$('dutyNoDl').onchange = async () => {
+  if (!isMaster()) return;
+  const on = $('dutyNoDl').checked;
+  try {
+    await store.update('users', S.auth.uid, on ? {dutyNoDl:true, dutyTabOn:true, dutyDeadline:0} : {dutyNoDl:false});
+    S.dutyDlDirty = false;
+    log(on ? '「当番希望日」を回答期限なしで表示(オン)に変更' : '「当番希望日」の「回答期限を設定しない」を解除');
+  } catch (err) { saveErr(err); }
+  render();
 };
 $('dutyDl').oninput = () => S.dutyDlDirty = true;
 $('dutyDlSave').onclick = async () => {
