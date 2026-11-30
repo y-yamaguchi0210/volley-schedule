@@ -1613,6 +1613,8 @@ const dutyWishers = e => Object.entries(e.dutyWish || {}).filter(([, w]) => w)
   .filter(w => w.name).sort((a, b) => a.at - b.at);
 // 表示する当番：マスターが「当番決め」で確定した(または予定編集で入力した)当番だけ
 const dutyShown = e => e.duty || [];
+// 当番を「全員」にした予定(予定編集で選択)。当番回数には数えない
+const ALL_DUTY = '全員';
 // カレンダーの当番名：スマホでは1人1行で表示できるよう名前ごとに区切る
 const dnames = ns => ns.map(n => `<span class="dn">${esc(n)}</span>`).join("<span class=\"ds\">・</span>");
 // 確定した当番の一覧 [{name, uid, role}]。複数人に対応(dutyPeople)。以前の1人だけの形式(dutyUid・dutyRole)も読む
@@ -2025,7 +2027,7 @@ function editEvent(ev, date){
   // 当番の選択肢は保護者と指導者で分けて表示
   const dutyGroups = ['保護者', '指導者'].map(r => [r, S.users.filter(u => roleLabel(u) === r).map(u => u.name)]).filter(([, ns]) => ns.length);
   const duty = e.duty || [];
-  const extra = duty.filter(n => !parents.includes(n));
+  const extra = duty.filter(n => !parents.includes(n) && n !== ALL_DUTY);
   // 指導者の選択肢：指導者のアカウント(チェック済み＝指導可能日に入っている人)
   const coachUsers = S.users.filter(u => !u.deleted && roleLabel(u) === '指導者')
     .sort((a, b) => posRank(S.members.find(m => m.id === a.coachId)?.position) - posRank(S.members.find(m => m.id === b.coachId)?.position));
@@ -2077,6 +2079,7 @@ function editEvent(ev, date){
         : '<span class="meta">指導者のアカウントがまだありません</span>'}</div>
     </div>
     <label>当番に入る保護者・指導者</label>
+    <div class="chips" style="margin-top:4px"><label><input type="checkbox" id="eDutyAll" value="${ALL_DUTY}" ${duty.includes(ALL_DUTY) ? 'checked' : ''}>全員</label></div>
     ${parents.length ? dutyGroups.map(([t, ns]) => `<div class="meta" style="margin:6px 0 4px">${t}</div>
     <div class="chips">${ns.map(n => `<label><input type="checkbox" class="dutyChk" value="${esc(n)}" ${duty.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div>`).join('')
       : '<div class="chips"><span class="meta">保護者・指導者のアカウントがまだありません</span></div>'}
@@ -2102,6 +2105,9 @@ function editEvent(ev, date){
     $('eAskBox').classList.toggle('hidden', !askAtt && !askEs);
   };
   $('eType').onchange = $('eNoTime').onchange = syncTime; syncTime();
+  // 当番「全員」と個別の名前はどちらか一方だけ(全員を選んだら個別のチェックと入力を外す)
+  const syncAll = () => { const on = $('eDutyAll').checked; document.querySelectorAll('.dutyChk').forEach(c => { c.disabled = on; if (on) c.checked = false; }); $('eDutyExtra').disabled = on; if (on) $('eDutyExtra').value = ''; };
+  $('eDutyAll').onchange = syncAll; syncAll();
   // 場所の選択 → 入力欄に反映。手入力したら選択と連動
   if ($('ePlaceSel')) {
     $('ePlaceSel').onchange = () => { $('ePlace').value = $('ePlaceSel').value; if (!$('ePlaceSel').value) $('ePlace').focus(); };
@@ -2149,7 +2155,7 @@ function editEvent(ev, date){
   $('eCancel').onclick = () => { S.editing = false; renderDay(S.openDate); };
   $('eSave').onclick = async () => {
     const off = $('eType').value === 'off' || $('eNoTime').checked;
-    const dutyList = [...document.querySelectorAll('.dutyChk:checked')].map(c => c.value)
+    const dutyList = $('eDutyAll').checked ? [ALL_DUTY] : [...document.querySelectorAll('.dutyChk:checked')].map(c => c.value)
       .concat($('eDutyExtra').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean));
     const data = {
       type:$('eType').value, title:$('eTitle').value.trim(), date:$('eDate').value,
@@ -2851,7 +2857,7 @@ function dutyCounts(){
   for (const e of S.events) {
     if (!(e.duty || []).length || !e.date || e.draft) continue;   // 未反映の予定は数えない
     const homes = new Set();
-    for (const n of e.duty) { const h = dutyHome(n, e); if (h) homes.add(h.id); else unknown.set(n, (unknown.get(n) || 0) + 1); }
+    for (const n of e.duty) { if (n === ALL_DUTY) continue; const h = dutyHome(n, e); if (h) homes.add(h.id); else unknown.set(n, (unknown.get(n) || 0) + 1); }
     for (const id of homes) { if (!rows.has(id)) rows.set(id, []); rows.get(id).push(e.date); }
   }
   return {rows, unknown};
