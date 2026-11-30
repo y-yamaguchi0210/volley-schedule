@@ -357,6 +357,7 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
         <span>✎＝未確定の変更</span>
       </div>
       <div class="grid" id="attGrid"></div>
+      <div class="card" id="attCmt" style="margin-top:12px"></div>
     </div>
   </section>
 
@@ -1230,6 +1231,14 @@ function cleanupFiles(list, goneEventIds = []){
   list.filter(m => !used.has(m.id)).forEach(m => store.delFile(m).catch(() => {}));
 }
 
+// 予定の画面の一番下に出すコメント(予定が複数ある日は予定名も表示)
+function dayCmts(evs){
+  const ws = evs.filter(e => cmtsOf(e).length);
+  if (!ws.length) return '';
+  return `<div class="card" style="margin-top:10px;padding:10px 12px"><h4 style="margin:0 0 6px">💬 コメント</h4>${ws.map(e => `
+    ${evs.length > 1 ? `<div class="meta" style="margin-top:4px">${esc(evLabel(e))}</div>` : ''}
+    ${cmtsOf(e).map(c => `<div style="white-space:pre-wrap;padding:2px 0">${esc(c.name)}：${esc(c.text)}</div>`).join('')}`).join('')}</div>`;
+}
 function renderDay(date){
   const d = new Date(date + 'T00:00');
   const evs = eventsOn(date);
@@ -1258,13 +1267,14 @@ function renderDay(date){
         ${isMaster() && hasEscort(e) ? escortSummary(e) : ''}
       </div>`;
     }).join('')}
+    ${dayCmts(evs)}
     <div class="actions">
       ${isMaster() && evs.length > 1 ? '<button id="copyAll">📋 この日の予定をまとめてコピー</button>' : ''}
       ${isMaster() ? '<button class="primary" id="addEv">＋ 予定を追加</button>' : ''}<button id="closeM">閉じる</button></div>`;
   $('closeM').onclick = () => tryClose();
   if ($('addEv')) $('addEv').onclick = () => editEvent(null, date);
   // 当番希望と、希望から決めた当番はコピーしない
-  const setClip = list => { S.clip = list.map(e0 => { const {id, attendance, escort, escortDeadline, dutyWish, coachOk, dutyUid, dutyRole, dutyPeople, dutyDraft, date, draft, selfMode, ...rest} = e0; return peopleOf(e0).some(p => p.uid) ? {...rest, duty:[]} : rest; }); S.pasteDates = new Set(); S.delMode = false; closeModal(); render(); };
+  const setClip = list => { S.clip = list.map(e0 => { const {id, attendance, comments, escort, escortDeadline, dutyWish, coachOk, dutyUid, dutyRole, dutyPeople, dutyDraft, date, draft, selfMode, ...rest} = e0; return peopleOf(e0).some(p => p.uid) ? {...rest, duty:[]} : rest; }); S.pasteDates = new Set(); S.delMode = false; closeModal(); render(); };
   $('modalBody').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => setClip([S.events.find(e => e.id === b.dataset.copy)]));
   if ($('copyAll')) $('copyAll').onclick = () => setClip(evs);
   $('modalBody').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editEvent(S.events.find(e => e.id === b.dataset.edit), date));
@@ -1596,6 +1606,40 @@ function renderAtt(){
   }
   $('attGrid').innerHTML = html;
   $('attGrid').querySelectorAll('.day').forEach(el => el.onclick = () => toggleAtt(el.dataset.date));
+  renderAttCmt();
+}
+/* ---------- 出欠のコメント ---------- */
+// 予定ごとにアカウント1人1件(予定の comments.<uid> に {text, name, at} で保存)。予定の画面の一番下に表示する
+const cmtsOf = e => Object.entries(e.comments || {}).filter(([, c]) => c && c.text).map(([uid, c]) => ({uid, ...c})).sort((a, b) => a.at - b.at);
+function renderAttCmt(){
+  const box = $('attCmt');
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // 入力中は消さない
+  const y = S.month.getFullYear(), m = S.month.getMonth(), mk = `${y}-${pad(m + 1)}`;
+  const evs = S.events.filter(e => needsAtt(e) && !isOver(e) && e.date.startsWith(mk))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+  if (!evs.some(e => e.id === S.cmtEv)) S.cmtEv = evs[0]?.id || '';
+  const e = evs.find(x => x.id === S.cmtEv), mine = e?.comments?.[S.auth.uid]?.text || '';
+  box.innerHTML = `<h3 style="margin-top:0">💬 コメント</h3>
+    ${evs.length ? `<div class="meta">予定を選んでコメントを入力し「コメントを保存」を押してください。カレンダーの予定の画面に「${esc(myName())}：コメント」と表示されます。</div>
+      <label>予定</label>
+      <select id="cmtEv">${evs.map(x => `<option value="${x.id}" ${x.id === S.cmtEv ? 'selected' : ''}>${fmtDay(x.date)} ${esc(evLabel(x))}${x.comments?.[S.auth.uid]?.text ? ' 💬' : ''}</option>`).join('')}</select>
+      <label>コメント</label>
+      <textarea id="cmtText" rows="3" maxlength="200" placeholder="例：遅れて参加します">${esc(mine)}</textarea>
+      <div class="actions">${mine ? '<button id="cmtDel" class="danger">コメントを削除</button>' : ''}<button class="primary" id="cmtSave">コメントを保存</button></div>`
+      : `<div class="meta">${m + 1}月にコメントできる予定はありません。</div>`}`;
+  if (!e) return;
+  $('cmtEv').onchange = () => { S.cmtEv = $('cmtEv').value; renderAttCmt(); };
+  const saveCmt = async text => {
+    try {
+      await store.update('events', e.id, {['comments.' + S.auth.uid]: text ? {text, name:myName(), at:Date.now()} : null});
+      log(`${e.date} ${evLabel(e)}：コメントを${text ? '保存' : '削除'}`);
+      document.activeElement?.blur?.();
+      alert(`コメントを${text ? '保存' : '削除'}しました。`);
+    } catch (err) { saveErr(err); }
+    renderAttCmt();
+  };
+  $('cmtSave').onclick = () => { const t = $('cmtText').value.trim(); if (!t) return alert('コメントを入力してください'); saveCmt(t); };
+  if ($('cmtDel')) $('cmtDel').onclick = () => { if (confirm('このコメントを削除しますか？')) saveCmt(''); };
 }
 $('attPrev').onclick = () => { S.month.setMonth(S.month.getMonth() - 1); render(); };
 $('attNext').onclick = () => { S.month.setMonth(S.month.getMonth() + 1); render(); };
