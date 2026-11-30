@@ -2026,6 +2026,10 @@ function editEvent(ev, date){
   const dutyGroups = ['保護者', '指導者'].map(r => [r, S.users.filter(u => roleLabel(u) === r).map(u => u.name)]).filter(([, ns]) => ns.length);
   const duty = e.duty || [];
   const extra = duty.filter(n => !parents.includes(n));
+  // 指導者の選択肢：指導者のアカウント(チェック済み＝指導可能日に入っている人)
+  const coachUsers = S.users.filter(u => !u.deleted && roleLabel(u) === '指導者')
+    .sort((a, b) => posRank(S.members.find(m => m.id === a.coachId)?.position) - posRank(S.members.find(m => m.id === b.coachId)?.position));
+  const coachOn = uid => !!(e.coachOk || {})[uid];
   $('modalBody').innerHTML = `
     <h3>${ev ? '予定を編集' : '予定を追加'}</h3>
     <label>種類</label>
@@ -2067,6 +2071,11 @@ function editEvent(ev, date){
       <div class="chips"><label id="eAskAttL"><input type="checkbox" id="eAskAtt" style="width:auto" ${e.noAtt ? '' : 'checked'}>出欠の回答を求める</label>
         <label id="eAskEsL"><input type="checkbox" id="eAskEs" style="width:auto" ${e.noEscort ? '' : 'checked'}>引率・車出しの回答を求める</label></div>
     </div>
+    <div id="eCoachBox">
+      <label>指導者(チェックした指導者が予定に表示されます)</label>
+      <div class="chips">${coachUsers.length ? coachUsers.map(u => `<label><input type="checkbox" class="coachChk" value="${esc(u.id)}" ${coachOn(u.id) ? 'checked' : ''}>${esc(u.name)}</label>`).join('')
+        : '<span class="meta">指導者のアカウントがまだありません</span>'}</div>
+    </div>
     <label>当番に入る保護者・指導者</label>
     ${parents.length ? dutyGroups.map(([t, ns]) => `<div class="meta" style="margin:6px 0 4px">${t}</div>
     <div class="chips">${ns.map(n => `<label><input type="checkbox" class="dutyChk" value="${esc(n)}" ${duty.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div>`).join('')
@@ -2086,6 +2095,7 @@ function editEvent(ev, date){
     $('eTimeRow').classList.toggle('hidden', $('eNoTime').checked);
     $('eCustomBox').classList.toggle('hidden', $('eType').value !== 'custom');
     $('eSelfBox').classList.toggle('hidden', $('eType').value !== 'practice');
+    $('eCoachBox').classList.toggle('hidden', !isCoachEv({type:$('eType').value}));
     const t = $('eType').value, askAtt = t !== 'off' && t !== 'custom', askEs = escortType(t);
     $('eAskAttL').classList.toggle('hidden', !askAtt);
     $('eAskEsL').classList.toggle('hidden', !askEs);
@@ -2155,6 +2165,11 @@ function editEvent(ev, date){
       noEscort: escortType($('eType').value) && !$('eAskEs').checked,
       updatedBy:S.auth.uid, updatedByName:myName(), updatedAt:Date.now(),
     };
+    // 指導者：チェックを変えた人だけ指導可能日(coachOk)を更新する(指導者本人の回答はそのまま残す)
+    const coachPick = new Set([...document.querySelectorAll('.coachChk:checked')].map(c => c.value));
+    const coachCh = isCoachEv(data) ? coachUsers.filter(u => coachPick.has(u.id) !== coachOn(u.id)) : [];
+    if (ev) coachCh.forEach(u => data['coachOk.' + u.id] = coachPick.has(u.id) ? {at:Date.now(), byMaster:true} : null);
+    else if (coachCh.length) data.coachOk = Object.fromEntries(coachCh.map(u => [u.id, {at:Date.now(), byMaster:true}]));
     if (!data.date) { $('eErr').textContent = '日付を入力してください'; return; }
     if (data.type === 'custom' && !data.typeName) { $('eErr').textContent = '種別名を入力してください'; return; }
     $('eSave').disabled = true;
