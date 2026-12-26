@@ -128,6 +128,7 @@ table.att td.who{font-size:11px;color:var(--muted);text-align:right}
 .dcTbl th,.dcTbl td{border:1px solid var(--line);padding:4px 8px;text-align:center}
 .dcTbl th:first-child,.dcTbl td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
 .dcTbl td.z{color:#c4c8cf}
+.dcP{color:#d97706;font-weight:600;margin-left:2px}  /* 確定前の希望 */
 .dcTbl tr.sum td{font-weight:600;background:#f7f8fa}
 .dcTbl th.sun{color:var(--ng)} .dcTbl th.sat{color:var(--accent)}
 .dcRow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
@@ -416,7 +417,7 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
   <section id="view-dutycount" class="hidden">
     <div class="card">
       <h3>当番回数管理</h3>
-      <div class="meta">予定の「当番」に入った回数を家庭ごとに数えます(同じ予定に同じ家庭から2人入っても1回)。</div>
+      <div class="meta">予定の「当番」に入った回数を家庭ごとに数えます(同じ予定に同じ家庭から2人入っても1回)。<br><span class="dcP" style="margin:0">( )</span>は、当番希望日に入っていて、まだ確定していない回数です。</div>
       <div class="dcBar">
         <span class="seg" id="dcBy"><button data-v="month">月別</button><button data-v="dow">曜日別</button><button data-v="year">年別</button></span>
         <select id="dcYear" style="width:auto"></select>
@@ -2914,18 +2915,26 @@ function dutyHome(name, e){
 }
 function dutyCounts(){
   // 今日以降の予定に入っている当番も数える
-  const rows = new Map(), unknown = new Map();
+  const rows = new Map(), unknown = new Map(), pend = new Map();
   for (const e of S.events) {
     if (!(e.duty || []).length || !e.date || e.draft) continue;   // 未反映の予定は数えない
     const homes = new Set();
     for (const n of e.duty) { if (n === ALL_DUTY) continue; const h = dutyHome(n, e); if (h) homes.add(h.id); else unknown.set(n, (unknown.get(n) || 0) + 1); }
     for (const id of homes) { if (!rows.has(id)) rows.set(id, []); rows.get(id).push(e.date); }
   }
-  return {rows, unknown};
+  // 確定前の希望：これからの予定で、当番が未確定の日に希望を出している家庭(希望が重なった日は、それぞれの家庭に数える)
+  for (const e of S.events) {
+    if (!e.date || e.draft || !isDutyEv(e) || isOver(e) || (e.duty || []).length) continue;
+    const homes = new Set();
+    for (const w of dutyWishers(e)) { const h = dutyHome(w.name, e); if (h) homes.add(h.id); }
+    for (const id of homes) { if (!pend.has(id)) pend.set(id, []); pend.get(id).push(e.date); }
+  }
+  return {rows, unknown, pend};
 }
 function renderDutyCount(){
   S.dcBy ||= 'month'; S.dcView ||= 'table';
-  const {rows, unknown} = dutyCounts(), all = [...rows.values()].flat();
+  const {rows, unknown, pend} = dutyCounts(), all = [...rows.values(), ...pend.values()].flat();
+  const pt = n => n ? `<span class="dcP">(${n})</span>` : '';
   const years = [...new Set([...all.map(d => +d.slice(0, 4)), new Date().getFullYear()])].sort((a, b) => b - a);
   if (!years.includes(S.dcYear)) S.dcYear = new Date().getFullYear();
   $('dcYear').innerHTML = years.map(y => `<option value="${y}" ${y === S.dcYear ? 'selected' : ''}>${y}年</option>`).join('');
@@ -2943,26 +2952,28 @@ function renderDutyCount(){
   const inYear = d => S.dcBy === 'year' || +d.slice(0, 4) === S.dcYear;
   const data = households().map(h => {
     const ds = (rows.get(h.id) || []).filter(inYear), c = cols.map(col => ds.filter(d => keyOf(d) === col.k).length);
-    return {h, c, total:ds.length};
+    const ps = (pend.get(h.id) || []).filter(inYear), p = cols.map(col => ps.filter(d => keyOf(d) === col.k).length);
+    return {h, c, total:ds.length, p, ptotal:ps.length};
   });
   const sum = cols.map((_, i) => data.reduce((n, r) => n + r.c[i], 0)), total = data.reduce((n, r) => n + r.total, 0);
+  const psum = cols.map((_, i) => data.reduce((n, r) => n + r.p[i], 0)), ptotal = data.reduce((n, r) => n + r.ptotal, 0);
   const title = S.dcBy === 'year' ? '全期間' : S.dcYear + '年';
   let html = '';
   if (!data.length) html = '<div class="meta">家庭情報が登録されていません。</div>';
   else if (S.dcView === 'table') {
-    html = `<div class="meta">${title}・合計 ${total}回</div><div class="dcWrap"><table class="dcTbl">
+    html = `<div class="meta">${title}・合計 ${total}回${pt(ptotal)}</div><div class="dcWrap"><table class="dcTbl">
       <tr><th>家庭</th>${cols.map(c => `<th class="${c.cls || ''}">${c.label}</th>`).join('')}<th>合計</th></tr>
-      ${data.map(r => `<tr><td>${esc(r.h.surname)}家</td>${r.c.map(n => `<td class="${n ? '' : 'z'}">${n}</td>`).join('')}<td><b>${r.total}</b></td></tr>`).join('')}
-      <tr class="sum"><td>合計</td>${sum.map(n => `<td>${n}</td>`).join('')}<td>${total}</td></tr></table></div>`;
+      ${data.map(r => `<tr><td>${esc(r.h.surname)}家</td>${r.c.map((n, i) => `<td class="${n ? '' : 'z'}">${n}${pt(r.p[i])}</td>`).join('')}<td><b>${r.total}</b>${pt(r.ptotal)}</td></tr>`).join('')}
+      <tr class="sum"><td>合計</td>${sum.map((n, i) => `<td>${n}${pt(psum[i])}</td>`).join('')}<td>${total}${pt(ptotal)}</td></tr></table></div>`;
   } else {
     // 家庭ごとの横棒(月・曜日・年ごとに色分けして積み上げ)
     const color = i => S.dcBy === 'dow' ? ['#ef4444', '#64748b', '#94a3b8', '#0ea5e9', '#14b8a6', '#a78bfa', '#2563eb'][i]
       : `hsl(${Math.round(i * 360 / cols.length)} 65% 55%)`;
     const max = Math.max(1, ...data.map(r => r.total));
-    html = `<div class="meta">${title}・合計 ${total}回</div>
+    html = `<div class="meta">${title}・合計 ${total}回${pt(ptotal)}</div>
       <div class="dcLeg">${cols.map((c, i) => `<span><i style="background:${color(i)}"></i>${c.label}</span>`).join('')}</div>
       ${data.map(r => `<div class="dcRow"><span class="nm">${esc(r.h.surname)}家</span><span class="bar">${r.c.map((n, i) => n
-        ? `<span style="width:${n / max * 100}%;background:${color(i)}" title="${cols[i].label}：${n}回"></span>` : '').join('')}</span><span class="n">${r.total}</span></div>`).join('')}`;
+        ? `<span style="width:${n / max * 100}%;background:${color(i)}" title="${cols[i].label}：${n}回"></span>` : '').join('')}</span><span class="n" style="width:4em">${r.total}${pt(r.ptotal)}</span></div>`).join('')}`;
   }
   if (unknown.size) html += `<div class="meta" style="margin-top:10px">※家庭が分からない当番(数えていません)：${esc([...unknown].map(([n, c]) => `${n}(${c}回)`).join('、'))}<br>アカウント設定で家庭情報の名前を選ぶと数えられます。</div>`;
   $('dcBody').innerHTML = html;
