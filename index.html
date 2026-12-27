@@ -1520,7 +1520,7 @@ function kkRepBox(){
   const reps = (isKaikei() ? [...S.kaikeiReports] : []).sort((a, b) => b.at - a.at), us = S.users.filter(u => !u.deleted);
   return `<div class="card" style="margin-top:14px" id="kkRep"><h3>期間を選んで出力${isKaikei() ? '・確認' : ''}</h3>
     <div class="kkRow"><input type="date" id="kkFrom" value="${st.from}"> 〜 <input type="date" id="kkTo" value="${st.to}"></div>
-    <div class="kkRow"><button data-kkset="month">表示中の月</button><button data-kkset="year">今年度</button><button data-kkset="all">すべて</button></div>
+    <div class="kkRow"><button data-kkset="month">表示中の月</button><button data-kkset="year">今年</button><button data-kkset="all">すべて</button></div>
     <div class="meta" id="kkInfo"></div>
     <div class="kkRow">${kkPdfBtns('now')}${isKaikei() ? '<button class="primary" id="kkShare">👀 アプリで見せる</button>' : ''}</div>
     ${st.share ? `<div class="kkBox"><h4>見せる人を選んでください</h4><div class="meta">選んだ人だけに、この期間の内容が表示されます。</div>
@@ -1550,8 +1550,8 @@ function kkBindRep(){
   $('kkFrom').onchange = () => { st.from = $('kkFrom').value; info(); };
   $('kkTo').onchange = () => { st.to = $('kkTo').value; info(); };
   box.querySelectorAll('[data-kkset]').forEach(b => b.onclick = () => {
-    const m = S.kkM, n = new Date(), y = n.getFullYear() - (n.getMonth() < 3 ? 1 : 0), ds = kkList().map(kkDate).sort();
-    [st.from, st.to] = b.dataset.kkset === 'month' ? [ymd(m), ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0))] : b.dataset.kkset === 'year' ? [`${y}-04-01`, `${y + 1}-03-31`] : [ds[0] || ymd(n), ds.at(-1) || ymd(n)];
+    const m = S.kkM, n = new Date(), y = n.getFullYear(), ds = kkList().map(kkDate).sort();
+    [st.from, st.to] = b.dataset.kkset === 'month' ? [ymd(m), ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0))] : b.dataset.kkset === 'year' ? [`${y}-01-01`, `${y}-12-31`] : [ds[0] || ymd(n), ds.at(-1) || ymd(n)];
     $('kkFrom').value = st.from; $('kkTo').value = st.to; info();
   });
   if (!isKaikei()) return;
