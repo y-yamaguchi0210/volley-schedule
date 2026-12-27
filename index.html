@@ -198,6 +198,24 @@ h4{margin:14px 0 2px;font-size:14px}
 .notice.due{border-color:#f3c2c2;background:#fff5f5}
 .mine{background:#fffbe6}
 body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!important}
+/* kkView：会計係とマスターだけに出す。notKaikei：会計係には出さない */
+body:not(.is-kaikei):not(.is-master) .kkView,body.is-kaikei .notKaikei,body.is-kaikei .notMaster{display:none!important}
+.kkBox{border:1px solid #f0c36d;background:#fffaf0;border-radius:10px;padding:10px 12px;margin-top:10px}
+.kkBox h4{margin:0 0 6px}
+.kkTbl{width:100%;border-collapse:collapse;font-size:14px}
+.kkTbl td,.kkTbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+.kkTbl .n{text-align:right;white-space:nowrap}
+.kkTbl .b{text-align:right;white-space:nowrap;width:1%}
+.kkTbl .b button{padding:3px 8px;font-size:12px}
+.kkIn{color:var(--ok)}.kkOut{color:var(--ng)}
+.kkForm{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.kkForm select{width:auto}.kkForm [data-f=note]{flex:1 1 100%}.kkForm [data-f=amount]{width:110px}.kkForm [data-f=date]{width:auto}
+.kkFee input{width:110px;text-align:right}
+.kkRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.kkRow input{width:auto}
+.kkRepItem{border-top:1px solid var(--line);padding:10px 0}
+.kkSum{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.kkSum div{flex:1 1 110px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.kkSum b{display:block;font-size:18px;color:var(--text)}
 .escrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border-top:1px solid var(--line);padding:8px 4px}
 .escname{min-width:130px;font-size:14px}
 .escar{display:flex;align-items:center;gap:4px;font-size:13px}
@@ -238,18 +256,21 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
 <header>
   <h1><img src="logo.png" class="logo" alt=""><span class="ttl"><span>WINGS</span><span>月間予定表</span></span></h1>
   <span class="who" id="who"></span>
-  <button id="bellBtn" class="bell hidden" title="お知らせ">🔔<span id="bellCount" class="badge hidden"></span></button>
+  <button id="bellBtn" class="bell notKaikei hidden" title="お知らせ">🔔<span id="bellCount" class="badge hidden"></span></button>
   <button id="logoutBtn" class="hidden">ログアウト</button>
 </header>
 <nav class="tabs hidden" id="tabs">
   <button data-tab="cal" class="on">カレンダー</button>
-  <button data-tab="members">メンバー</button>
+  <button data-tab="members" class="notKaikei">メンバー</button>
   <button data-tab="att" id="attTabBtn" class="hidden">出欠確認</button>
   <button data-tab="dutyset" id="dutySetTabBtn" class="masterOnly">当番決め</button>
   <button data-tab="duty" id="dutyTabBtn" class="hidden">当番希望日</button>
   <button data-tab="dutycount" class="masterOnly">当番回数管理</button>
   <button data-tab="family" class="masterOnly">家庭情報登録</button>
+  <button data-tab="kaikei" class="kkView">会計</button>
+  <button data-tab="kkfee" class="kkView">部費</button>
   <button data-tab="log" class="masterOnly">更新履歴</button>
+  <button data-tab="kkrep" id="kkRepBtn" class="hidden">会計報告</button>
   <button data-tab="settings">アカウント設定</button>
 </nav>
 
@@ -302,6 +323,21 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
     </div>
     <div class="grid" id="grid"></div>
   </section>
+
+  <!-- 会計(会計係とマスターのみ。編集は会計係だけ) -->
+  <section id="view-kaikei" class="hidden">
+    <div class="calbar"><button id="kkPrev">◀</button><h2 id="kkMonth"></h2><button id="kkNext">▶</button></div>
+    <div id="kkBody"></div>
+  </section>
+
+  <!-- 部費(会計係とマスターのみ。編集は会計係だけ) -->
+  <section id="view-kkfee" class="hidden">
+    <div class="calbar"><button id="kkFeePrev">◀</button><h2 id="kkFeeMonth"></h2><button id="kkFeeNext">▶</button></div>
+    <div id="kkFeeBody"></div>
+  </section>
+
+  <!-- 会計報告(会計係に選ばれた人のみ) -->
+  <section id="view-kkrep" class="hidden"></section>
 
   <!-- メンバー -->
   <section id="view-members" class="hidden">
@@ -433,7 +469,7 @@ body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!importan
 
   <!-- アカウント設定 -->
   <section id="view-settings" class="hidden">
-    <div class="card" style="max-width:560px">
+    <div class="card notKaikei" style="max-width:560px">
       <h3>アカウント設定</h3>
       <div class="meta" id="sEmail"></div>
       <label>お名前(表示名)</label><input id="sName"><select id="sNameSel" class="hidden"></select>      <div class="notMaster">
@@ -489,6 +525,8 @@ const USE_FIREBASE = !!(window.FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && wind
 const MASTER_LOGIN = 'wings.com', LOGIN_DOMAIN = '@example.com';
 const toEmail = id => id.includes('@') ? id : id + LOGIN_DOMAIN;
 const MASTER_EMAIL = toEmail(MASTER_LOGIN);
+// 会計係のアカウント(アカウント名 kaikei.com)。会計データ(kaikei)を編集できるのはこのアカウントだけ。マスターは見るだけ
+const KAIKEI_EMAIL = toEmail('kaikei.com');
 const loginName = email => String(email || '').endsWith(LOGIN_DOMAIN) ? email.slice(0, -LOGIN_DOMAIN.length) : email;
 const store = USE_FIREBASE ? firebaseStore() : localStore();
 
@@ -551,6 +589,8 @@ function firebaseStore(){
     resetPassword(email){ auth.languageCode = 'ja'; return auth.sendPasswordResetEmail(email); },
     subscribe(col, cb, onErr){
       let q = db.collection(col);
+      // 会計報告は、会計係以外は自分に見せられたものだけを読み込む(ルールでもそれ以外は読めないようにする)
+      if (col === 'kaikeiReports' && auth.currentUser.email !== KAIKEI_EMAIL) q = q.where('to', 'array-contains', auth.currentUser.uid);
       if (col === 'logs') q = q.orderBy('at','desc').limit(200);
       return q.onSnapshot(s => cb(wrap(s)), e => { if (!auth.currentUser) return; if (onErr) onErr(e); else alert('読み込みエラー: ' + e.message); });
     },
@@ -582,6 +622,7 @@ function localStore(){
   const list = c => {
     let a = Object.entries(col(c)).map(([id, v]) => ({id, ...v}));
     if (c === 'users') a = a.map(({password, ...u}) => u);
+    if (c === 'kaikeiReports' && session()?.email !== KAIKEI_EMAIL) a = a.filter(r => r.to.includes(session()?.uid));
     if (c === 'logs') a = a.sort((x, y) => y.at - x.at).slice(0, 200);
     return a;
   };
@@ -652,7 +693,7 @@ function localStore(){
 }
 
 /* ================= 状態 ================= */
-const S = { auth:null, users:[], members:[], events:[], logs:[], private:[], claims:[], config:[], month:new Date(), tab:'cal', openDate:null, subscribed:false, clip:null, pasteDates:new Set(), noticeShown:false, delMode:false, delDates:new Set(), delUnit:'day' };
+const S = { auth:null, users:[], members:[], events:[], kaikei:[], kaikeiReports:[], logs:[], private:[], claims:[], config:[], month:new Date(), tab:'cal', openDate:null, subscribed:false, clip:null, pasteDates:new Set(), noticeShown:false, delMode:false, delDates:new Set(), delUnit:'day' };
 S.month.setDate(1);
 // 予定編集で選べる時間帯(先頭が新規追加時の初期値)
 const TIME_PRESETS = [['08:00', '12:00'], ['14:00', '18:00'], ['16:00', '18:00']];
@@ -877,10 +918,11 @@ function handleAuth(a){
   if (a && !S.unsubs) {
     // 更新履歴(logs)はマスターだけが読み込む(Firestoreのルールでもマスター以外は読めない)
     // マスターは private(メールアドレス)と claims(使用中の名前)、config(合言葉)も読み込む
-    S.unsubs = ['users', 'members', 'events', ...(isMaster() ? ['logs', 'private', 'claims', 'config'] : [])].map(c => store.subscribe(c, rows => {
+    S.unsubs = ['users', 'members', 'events', ...(isMaster() ? ['logs', 'private', 'claims', 'config'] : []), ...(seesKaikei() ? ['kaikei'] : []), 'kaikeiReports'].map(c => store.subscribe(c, rows => {
       if (c === 'users') {
         // マスターが削除したアカウントは deleted フラグ付きで残る → 一覧から除外
         S.usersLoaded = true;
+        rows = rows.filter(u => u.role !== 'kaikei');   // 会計係は保護者ではないので、名簿・当番候補に入れない
         S.rawUsers = rows;
         rows = rows.filter(u => !u.deleted);
       }
@@ -890,14 +932,14 @@ function handleAuth(a){
       (S.loaded ||= {})[c] = true;
       if (kickIfDeleted()) return;
       ensureMasterProfile(); render();
-    }, e => ['private', 'claims', 'config'].includes(c) || denied(e)));
+    }, e => { if (c === 'kaikeiReports') { (S.loaded ||= {})[c] = true; render(); } return ['private', 'claims', 'config', 'kaikeiReports'].includes(c) || denied(e); }));
   }
   if (!a && S.unsubs) {
     // ログアウト時は購読を解除(次のログインで購読し直す)
     S.unsubs.forEach(u => typeof u === 'function' && u());
     S.unsubs = null; S.usersLoaded = false; S.rawUsers = [];
-    S.users = S.members = S.events = S.logs = S.private = S.claims = S.config = [];
-    S.dutyPick = null; S.attPick = null; S.attKid = ''; S.loaded = {};
+    S.users = S.members = S.events = S.kaikei = S.kaikeiReports = S.logs = S.private = S.claims = S.config = [];
+    S.dutyPick = null; S.attPick = null; S.attKid = ''; S.loaded = {}; S.kkD = {}; S.kkFee = {}; S.kkFM = null; S.kkR = null; S.kkM = null; S.kkOpen = '';
   }
   if (kickIfDeleted()) return;
   ensureMasterProfile();
@@ -926,7 +968,9 @@ function ensureMasterProfile(){
   store.set('users', S.auth.uid, {name:'マスター', role:'master', email:S.auth.email, notify:false, childIds:[], coachId:'', createdAt:Date.now()})
     .finally(() => S.creatingMaster = false);
 }
+const isKaikei = () => !!S.auth && S.auth.email === KAIKEI_EMAIL;
 const isMaster = () => !!S.auth && S.auth.email === MASTER_EMAIL;
+const seesKaikei = () => isKaikei() || isMaster();
 const roleLabel = u => u?.email === MASTER_EMAIL || u?.role === 'master' ? 'マスター' : u?.role === 'coach' ? '指導者' : '保護者';
 
 /* ================= 描画 ================= */
@@ -939,8 +983,10 @@ function render(){
   $('auth').classList.toggle('hidden', inApp);
   $('tabs').classList.toggle('hidden', !inApp);
   $('logoutBtn').classList.toggle('hidden', !inApp);
-  $('who').textContent = inApp ? `${myName()} さん(${isMaster() ? 'マスター' : roleLabel(me())})でログイン中` : '';
+  $('who').textContent = isKaikei() ? '会計係でログイン中' : inApp ? `${myName()} さん(${isMaster() ? 'マスター' : roleLabel(me())})でログイン中` : '';
   document.body.classList.toggle('is-master', isMaster());
+  document.body.classList.toggle('is-kaikei', isKaikei());
+  if (isKaikei() ? !['cal', 'kaikei', 'kkfee', 'settings'].includes(S.tab) : !isMaster() && ['kaikei', 'kkfee'].includes(S.tab)) S.tab = 'cal';
   // 当番希望日タブはマスターがオンにしたときだけ、保護者・指導者に表示(マスターには出さない)
   // 締切の時刻ちょうどに表示を切り替えるため、その時刻に再描画を予約
   if (inApp) dutyAutoOff();
@@ -961,12 +1007,18 @@ function render(){
   $('attTabBtn').textContent = isMaster() ? '回答期限' : '出欠確認';
   $('attTabBtn').classList.toggle('hidden', !(inApp && canAttTab()));
   if (inApp && !canAttTab() && S.tab === 'att') { S.tab = 'cal'; S.attPick = null; }
-  for (const t of ['cal', 'members', 'att', 'dutyset', 'duty', 'family', 'dutycount', 'log', 'settings']) $('view-' + t).classList.toggle('hidden', !inApp || S.tab !== t);
+    $('kkRepBtn').classList.toggle('hidden', !kkMine().length);
+  $('kkRepBtn').classList.toggle('alert', kkTodo().length > 0);
+  if (S.tab === 'kkrep' && !kkMine().length) S.tab = 'cal';
+  for (const t of ['cal', 'kkfee', 'kkrep', 'kaikei', 'members', 'att', 'dutyset', 'duty', 'family', 'dutycount', 'log', 'settings']) $('view-' + t).classList.toggle('hidden', !inApp || S.tab !== t);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
   $('bellBtn').classList.toggle('hidden', !inApp);
   if (!inApp) { renderAuth(); closeModal(); S.noticeShown = false; S.pushSynced = false; return; }
   if (me() && !S.pushSynced) { S.pushSynced = true; syncPush().catch(err => console.warn('push', err)); }
   if (S.tab === 'cal') renderCal();
+  if (S.tab === 'kkrep') renderKkRep();
+  if (S.tab === 'kkfee' && !kkTyping()) renderKkFee();
+  if (S.tab === 'kaikei' && !kkTyping()) renderKaikei();
   if (S.tab === 'members' && !S.editUser) renderMembers();  // 編集中は入力が消えないよう再描画しない
   if (S.tab === 'att') renderAtt();
   if (S.tab === 'dutyset') renderDutySet();
@@ -976,7 +1028,7 @@ function render(){
   if (S.tab === 'log') renderLog();
   if (S.tab === 'settings' && !S.settingsDirty) renderSettings();
   renderBell();
-  if (S.openDate && !$('modal').classList.contains('hidden') && !S.editing) (S.dutyOpen ? renderDutyDay : renderDay)(S.openDate);
+  if (S.openDate && !$('modal').classList.contains('hidden') && !S.editing && !kkTyping()) (S.dutyOpen ? renderDutyDay : renderDay)(S.openDate);
   if (S.noticeOpen) renderNotices();
   syncGuard();
 }
@@ -1211,6 +1263,338 @@ function attTable(ev, list, emptyMsg){
   }).join('')}</table>`;
 }
 
+/* ---------- 会計(見られるのは会計係とマスター、編集は会計係のみ) ----------
+   予定(events)には入れず、別の保管場所 kaikei に {date, eventId, eventName, kind:'in'|'out', label(項目), note(備考), amount} で保存する。
+   会計の変更は更新履歴(logs)に記録しない */
+// 収入・支出ごとに選べる項目。部費は「部費」タブで入力するので、ここには入れない(二重に数えるのを防ぐ)。最初は「項目を選択」にしておき、選ばないと保存できない
+const KK_ITEMS = {in:['その他'], out:['大会参加費', '雑費', 'その他']};
+const kkOpts = (kind, cur) => { const a = KK_ITEMS[kind] || KK_ITEMS.in; return '<option value="">項目を選択</option>' + a.map(x => `<option ${cur === x ? 'selected' : ''}>${x}</option>`).join(''); };
+const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
+const kkEv = k => k.eventId && S.events.find(e => e.id === k.eventId);
+const kkDate = k => kkEv(k)?.date || k.date;
+const KK_RO = '<div class="meta" style="margin-top:10px">見るだけの表示です。編集できるのは会計係のアカウントだけです。</div>';
+const kkTotal = (list, kind) => list.filter(k => k.kind === kind).reduce((n, k) => n + k.amount, 0);
+// 入力中は、他の人の回答などで画面が更新されても書き直さない
+const kkTyping = () => !!document.activeElement?.closest?.('.kkForm,.kkFee input,#kkFrom,#kkTo');
+function kkTable(list, full){
+  if (!list.length) return '<div class="meta">まだ記録がありません</div>';
+  return `<table class="kkTbl">${list.map(k => `<tr>${full ? `<td style="white-space:nowrap">${fmtDay(kkDate(k))}</td>` : ''}
+    <td>${esc(k.label)}${k.note ? `<div style="font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(k.note)}</div>` : ''}${full ? `<div class="meta">${esc(kkEv(k) ? evLabel(kkEv(k)) : k.eventName || '')}</div>` : ''}</td>
+    <td class="n ${k.kind === 'in' ? 'kkIn' : 'kkOut'}">${k.kind === 'in' ? '＋' : '−'}${yen(k.amount)}</td>
+    ${isKaikei() ? `<td class="b"><button data-kkedit="${k.id}">直す</button> <button class="danger" data-kkdel="${k.id}">削除</button></td>` : ''}</tr>`).join('')}</table>`;
+}
+// key = 予定のID。予定に関係しない記録(会計タブ)は 'free'
+function kkForm(key){
+  const d = (S.kkD ||= {})[key] || {};
+  return `<div class="kkForm" data-kk="${key}">
+    ${key === 'free' ? `<input type="date" data-f="date" value="${esc(d.date || ymd(new Date()))}">` : ''}
+    <select data-f="kind"><option value="in">収入</option><option value="out" ${d.kind === 'out' ? 'selected' : ''}>支出</option></select>
+    <select data-f="label">${kkOpts(d.kind, d.label)}</select>
+    <input data-f="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="金額(円)" value="${esc(d.amount)}">
+    <textarea data-f="note" rows="2" placeholder="備考(詳細を記入)">${esc(d.note)}</textarea>
+    <button type="button" class="primary" data-kksave>${d.id ? '変更を保存' : '追加'}</button>${d.id ? '<button type="button" data-kkcancel>やめる</button>' : ''}
+    <div class="err" style="flex-basis:100%"></div></div>`;
+}
+function kkBox(e){
+  const list = S.kaikei.filter(k => k.eventId === e.id).sort((a, b) => a.at - b.at);
+  return `<div class="kkBox"><h4>💰 会計 <span class="meta">(会計係とマスターだけに表示)</span></h4>${kkTable(list)}
+    ${list.length ? `<div style="text-align:right;margin-top:6px">差引 <b>${yen(kkTotal(list, 'in') - kkTotal(list, 'out'))}</b></div>` : ''}${isKaikei() ? kkForm(e.id) : ''}</div>`;
+}
+function renderKaikei(){
+  if (!seesKaikei()) return;
+  const m = S.kkM ||= new Date(kkThisMonth() + '-01T00:00:00'), ym = ymd(m).slice(0, 7);
+  $('kkMonth').textContent = `${m.getFullYear()}年${m.getMonth() + 1}月`;
+  const list = kkList().filter(k => kkDate(k).startsWith(ym)).sort((a, b) => kkDate(a).localeCompare(kkDate(b)) || a.at - b.at);
+  const upto = kkList().filter(k => kkDate(k).slice(0, 7) <= ym), i = kkTotal(list, 'in'), o = kkTotal(list, 'out');
+  const plan = ym > kkThisMonth() ? kkFeeRec(ym)?.amount : 0;
+  $('kkBody').innerHTML = `<div class="kkSum"><div>今月の収入<b class="kkIn">${yen(i)}</b>${plan ? `<span style="color:var(--ng);font-size:14px;font-weight:bold">(収入予定 ${yen(plan)})</span>` : ''}</div><div>今月の支出<b class="kkOut">${yen(o)}</b></div>
+      <div>今月の差引<b>${yen(i - o)}</b></div><div>月末の残高<b>${yen(kkTotal(upto, 'in') - kkTotal(upto, 'out'))}</b></div></div>
+    <div class="card">${kkTable(list, true)}${isKaikei() ? `<h4 style="margin:14px 0 0">記録を追加</h4>${kkForm('free')}` : KK_RO}</div>${kkRepBox()}`;
+  kkBindRep();
+  kkBind($('kkBody'));
+  const mv = n => () => { S.kkM = new Date(m.getFullYear(), m.getMonth() + n, 1); renderKaikei(); };
+  $('kkPrev').onclick = mv(-1); $('kkNext').onclick = mv(1);
+}
+function kkBind(root){
+  const again = () => { document.activeElement?.blur(); render(); };
+  root.querySelectorAll('.kkForm').forEach(f => {
+    const key = f.dataset.kk, val = n => f.querySelector(`[data-f=${n}]`)?.value;
+    f.oninput = ev => { if (ev.target.dataset.f === 'kind') f.querySelector('[data-f=label]').innerHTML = kkOpts(val('kind')); S.kkD[key] = {...S.kkD[key], date:val('date'), kind:val('kind'), label:val('label'), note:val('note'), amount:val('amount')}; };
+    f.querySelector('[data-kksave]').onclick = async () => {
+      const id = S.kkD[key]?.id, old = S.kaikei.find(k => k.id === id), e = S.events.find(x => x.id === key), amount = Number(val('amount')), label = val('label'), note = val('note').trim();
+      const err = f.querySelector('.err');
+      if (key === 'free' && !val('date')) { err.textContent = '日付を入力してください'; return; }
+      if (!label) { err.textContent = '項目を選択してください'; return; }
+      if (!Number.isInteger(amount) || amount <= 0) { err.textContent = '金額は1円以上の整数で入力してください'; return; }
+      const data = {kind:val('kind'), label, note, amount, date:e ? e.date : val('date'), eventId:e ? e.id : '', eventName:e ? evLabel(e) : ''};
+      try {
+        if (old) await store.update('kaikei', id, data); else await store.add('kaikei', {...data, at:Date.now()});
+        delete S.kkD[key]; again();
+      } catch (er) { saveErr(er); }
+    };
+    const c = f.querySelector('[data-kkcancel]'); if (c) c.onclick = () => { delete S.kkD[key]; again(); };
+  });
+  root.querySelectorAll('[data-kkedit]').forEach(b => b.onclick = () => {
+    const k = S.kaikei.find(x => x.id === b.dataset.kkedit); if (!k) return;
+    // 予定の記録を会計タブから直すときは、その予定の画面を開いて直す
+    if (k.month) { S.kkFM = new Date(k.date + 'T00:00:00'); goTab('kkfee'); }
+    else if (kkEv(k)) { S.kkD[k.eventId] = {...k}; openDay(kkEv(k).date); }
+    else { S.kkD.free = {...k}; again(); }
+  });
+  root.querySelectorAll('[data-kkdel]').forEach(b => b.onclick = async () => {
+    const k = S.kaikei.find(x => x.id === b.dataset.kkdel);
+    if (!k || !confirm(`「${k.label} ${yen(k.amount)}」を削除しますか？${k.month ? '\n「部費」に入力した家庭ごとの金額も消えます。' : ''}`)) return;
+    if (k.month) delete S.kkFee?.[k.month];
+    for (const [q, d] of Object.entries(S.kkD || {})) if (d.id === k.id) delete S.kkD[q];
+    try { await store.remove('kaikei', k.id); again(); } catch (er) { saveErr(er); }
+  });
+}
+
+/* ---------- 部費(見られるのは会計係とマスター、編集は会計係のみ) ----------
+   月ごとに、家庭別の部費を1件の会計記録(kaikei)にまとめて保存する。month = 'YYYY-MM'、date = その月の1日、
+   fees = {家庭ID:{name, amount}}、amount = その合計。先の月の分も入れておけるが、会計に出るのはその月になってから(kkList)。
+   家庭別の金額は会計報告(PDF・アプリで見せる)には出さない */
+const kkThisMonth = () => ymd(new Date()).slice(0, 7);
+const kkList = () => S.kaikei.filter(k => !k.month || k.month <= kkThisMonth());
+const kkFeeRec = ym => S.kaikei.find(k => k.month === ym);
+const kkFeeVal = (ym, h) => S.kkFee?.[ym] ? S.kkFee[ym][h] ?? '' : kkFeeRec(ym)?.fees[h]?.amount ?? '';
+// 登録中の家庭と、入力済みだが家庭情報から削除された家庭
+function kkFeeRows(ym){
+  const H = households().map(h => ({id:h.id, name:h.surname + '家', sub:famKids(h).map(k => k.name).join('・')})), old = kkFeeRec(ym)?.fees || {};
+  return [...H, ...Object.keys(old).filter(x => !H.some(h => h.id === x)).map(x => ({id:x, name:old[x].name, sub:'家庭情報から削除済み'}))];
+}
+function renderKkFee(){
+  if (!seesKaikei()) return;
+  const m = S.kkFM ||= new Date(kkThisMonth() + '-01T00:00:00'), ym = ymd(m).slice(0, 7), mName = `${m.getFullYear()}年${m.getMonth() + 1}月`, rows = kkFeeRows(ym);
+  $('kkFeeMonth').textContent = `${mName}の部費`;
+  $('kkFeeBody').innerHTML = `<div class="card kkFee">
+    <div class="meta">${ym > kkThisMonth() ? `${mName}になるまでは「収入予定」、${mName}になると収入として、合計が会計に表示されます。` : `保存した合計は、${mName}の収入として会計に表示されます。`}</div>
+    ${rows.length ? `<table class="kkTbl">${rows.map(h => `<tr><td>${esc(h.name)}${h.sub ? `<div class="meta">${esc(h.sub)}</div>` : ''}</td>
+      <td class="n">${!isKaikei() ? (kkFeeVal(ym, h.id) ? yen(kkFeeVal(ym, h.id)) : '<span class="meta">未入力</span>') : `<input type="number" inputmode="numeric" min="0" step="1" placeholder="未入力" data-fam="${esc(h.id)}" aria-label="${esc(h.name)}の部費" value="${esc(kkFeeVal(ym, h.id))}"> 円`}</td></tr>`).join('')}</table>
+    <div style="text-align:right;margin:8px 0" data-feesum></div>
+    ${isKaikei() ? '<div style="text-align:right"><button type="button" class="primary" data-feesave>部費を保存</button></div><div class="err"></div>' : KK_RO}`
+    : '<p>家庭情報がまだ登録されていません</p>'}</div>`;
+  const mv = n => () => { S.kkFM = new Date(m.getFullYear(), m.getMonth() + n, 1); renderKkFee(); };
+  $('kkFeePrev').onclick = mv(-1); $('kkFeeNext').onclick = mv(1);
+  if (!isKaikei()) { const sm = $('kkFeeBody').querySelector('[data-feesum]'), a = Object.values(kkFeeRec(ym)?.fees || {}); if (sm) sm.innerHTML = `合計(${a.length}家庭) <b>${yen(kkFeeRec(ym)?.amount || 0)}</b>`; return; }
+  const f = $('kkFeeBody'), ins = [...f.querySelectorAll('[data-fam]')], btn = f.querySelector('[data-feesave]'), err = f.querySelector('.err');
+  if (!btn) return;
+  const sum = () => {
+    const a = ins.map(i => Number(i.value)).filter(n => n > 0);
+    f.querySelector('[data-feesum]').innerHTML = `${S.kkFee?.[ym] ? '<span style="color:var(--ng);font-size:13px">まだ保存していません</span>　' : kkFeeRec(ym) ? '<span style="color:var(--ok);font-size:13px">保存済み</span>　' : ''}合計(${a.length}家庭) <b>${yen(a.reduce((n, x) => n + x, 0))}</b>`;
+  };
+  sum();
+  f.oninput = () => { (S.kkFee ||= {})[ym] = Object.fromEntries(ins.map(i => [i.dataset.fam, i.value])); err.textContent = ''; sum(); };
+  btn.onclick = async () => {
+    if (ins.some(i => i.validity.badInput || !Number.isInteger(Number(i.value)) || Number(i.value) < 0)) { err.textContent = '金額は0円以上の整数で入力してください'; return; }
+    const old = kkFeeRec(ym), fees = {};
+    ins.forEach(i => { if (Number(i.value) > 0) fees[i.dataset.fam] = {name:rows.find(h => h.id === i.dataset.fam)?.name || '', amount:Number(i.value)}; });
+    const a = Object.values(fees);
+    if (!a.length && !old) { err.textContent = '部費を入力してください'; return; }
+    if (!a.length && !confirm(`すべての家庭が空欄(または0円)です。${mName}の部費の記録を削除しますか？`)) return;
+    const data = {kind:'in', label:'部費', note:`${m.getMonth() + 1}月分(${a.length}家庭)`, amount:a.reduce((n, x) => n + x.amount, 0), fees, month:ym, date:ym + '-01', eventId:'', eventName:''};
+    btn.disabled = true;
+    try {
+      if (!a.length) await store.remove('kaikei', old.id); else if (old) await store.update('kaikei', old.id, data); else await store.add('kaikei', {...data, at:Date.now()});
+      delete S.kkFee?.[ym]; document.activeElement?.blur(); render();
+    } catch (er) { btn.disabled = false; saveErr(er); }
+  };
+}
+// 画面を開いたまま月が変わったときも、会計に反映する
+let kkLastMonth = kkThisMonth();
+setInterval(() => { if (seesKaikei() && kkLastMonth !== kkThisMonth() && !kkTyping()) { kkLastMonth = kkThisMonth(); render(); } }, 60000);
+
+/* ---------- 会計報告(期間を選んでPDF・アプリで確認) ----------
+   会計係が「アプリで見せる」を押すと、その時点の内容の写しを kaikeiReports に保存する。
+   見られるのは会計係と、選ばれた人(to)だけ。元の会計データ(kaikei)は会計係以外には見えないまま */
+const kkSigned = r => (r.kind === 'in' ? 1 : -1) * r.amount;
+const kkMine = () => isKaikei() || !S.auth ? [] : S.kaikeiReports.filter(r => r.to.includes(S.auth.uid)).sort((a, b) => b.at - a.at);
+const kkTodo = () => kkMine().filter(r => !r.checks?.[S.auth.uid]);
+const fmtYmd = k => { const [y, m, d] = k.split('-'); return `${y}年${+m}月${+d}日`; };
+const kkPeriod = r => `${fmtYmd(r.from)}〜${fmtYmd(r.to2)}`;
+function kkMake(from, to2){
+  const all = kkList().map(k => ({date:kkDate(k), item:k.label, note:k.note || '', ev:kkEv(k) ? evLabel(kkEv(k)) : k.eventName || '', kind:k.kind, amount:k.amount, at:k.at}))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
+  return {from, to2, carry:all.filter(r => r.date < from).reduce((n, r) => n + kkSigned(r), 0),
+    rows:all.filter(r => r.date >= from && r.date <= to2).map(({at, ...r}) => r)};
+}
+const kkSums = r => {
+  const i = kkTotal(r.rows, 'in'), o = kkTotal(r.rows, 'out');
+  const items = [...new Set(r.rows.map(x => x.kind + '|' + x.item))].map(k => { const [kind, item] = k.split('|'); return {kind, item, sum:r.rows.filter(x => x.kind === kind && x.item === item).reduce((n, x) => n + x.amount, 0)}; })
+    .sort((a, b) => a.kind.localeCompare(b.kind));
+  return {i, o, end:r.carry + i - o, items};
+};
+// 見せた後に、その期間の記録が変わったか
+const kkSig = r => [r.carry, ...r.rows.map(x => [x.date, x.item, x.note, x.ev, x.kind, x.amount].join('\t'))].join('\n');
+const kkStale = r => kkSig(kkMake(r.from, r.to2)) !== kkSig(r);
+
+function kkReportHtml(r){
+  const s = kkSums(r); let bal = r.carry;
+  return `<div class="kkSum"><div>前からの繰越<b>${yen(r.carry)}</b></div><div>収入<b class="kkIn">${yen(s.i)}</b></div><div>支出<b class="kkOut">${yen(s.o)}</b></div><div>残高<b>${yen(s.end)}</b></div></div>
+    <div class="meta">${s.items.map(x => `${esc(x.item)}(${x.kind === 'in' ? '収入' : '支出'}) ${yen(x.sum)}`).join(' ／ ')}</div>
+    <table class="kkTbl"><tr><th>日付</th><th>項目・備考</th><th class="n">金額</th><th class="n">残高</th></tr>${r.rows.map(x => { bal += kkSigned(x); return `<tr><td style="white-space:nowrap">${fmtDay(x.date)}</td>
+      <td>${esc(x.item)}${x.note ? `<div style="font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.note)}</div>` : ''}${x.ev ? `<div class="meta">${esc(x.ev)}</div>` : ''}</td>
+      <td class="n ${x.kind === 'in' ? 'kkIn' : 'kkOut'}">${x.kind === 'in' ? '＋' : '−'}${yen(x.amount)}</td><td class="n">${yen(bal)}</td></tr>`; }).join('')}</table>`;
+}
+const kkChecks = r => r.to.map(u => ({name:r.names?.[u] || '', at:r.checks?.[u]?.at}));
+const kkChecksHtml = r => `<div class="chips" style="margin:8px 0">${kkChecks(r).map(c => `<span style="border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:13px;${c.at ? 'background:#e8f7ee;border-color:#a7dfbd' : ''}">${c.at ? '✅' : '⬜'} ${esc(c.name)} <span class="meta">${c.at ? fmtAt(c.at) : '未確認'}</span></span>`).join('')}</div>`;
+
+/* PDF：A4の紙面を画像として描き、PDFに入れる(外部の部品や日本語フォントの読み込みが不要) */
+function kkPdf(r){
+  const W = 1240, H = 1754, K = 1.4, L = 60, R = W - 60, FONT = '"Yu Gothic","Hiragino Sans","Noto Sans CJK JP","Noto Sans JP",sans-serif';
+  const pages = []; let c, y;
+  const page = () => { const cv = document.createElement('canvas'); cv.width = W * K; cv.height = H * K; c = cv.getContext('2d'); c.scale(K, K); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.textBaseline = 'middle'; pages.push([cv, c]); y = 80; };
+  const txt = (t, x, yy, {s = 22, b = false, a = 'left', col = '#111'} = {}) => { c.font = `${b ? 'bold ' : ''}${s}px ${FONT}`; c.textAlign = a; c.fillStyle = col; c.fillText(t, x, yy); };
+  const line = (x1, y1, x2, y2, w = 1, col = '#999') => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+  const wrap = (t, w, s) => { c.font = `${s}px ${FONT}`; const out = []; for (const p of String(t).split('\n')) { let l = ''; for (const ch of p) { if (l && c.measureText(l + ch).width > w) { out.push(l); l = ''; } l += ch; } out.push(l); } return out; };
+  const cols = [[L, 120, '日付'], [L + 120, 190, '項目'], [L + 310, 360, '備考'], [L + 670, 150, '収入'], [L + 820, 150, '支出'], [L + 970, 150, '残高']];
+  const right = i => cols[i][0] + cols[i][1] - 10;
+  const head = () => { c.fillStyle = '#e8edf5'; c.fillRect(L, y, R - L, 40); cols.forEach(([x, , t], i) => i > 2 ? txt(t, right(i), y + 20, {s:20, b:true, a:'right'}) : txt(t, x + 10, y + 20, {s:20, b:true})); line(L, y, R, y); line(L, y + 40, R, y + 40); y += 40; };
+  const s = kkSums(r), pre = t => t ? `${t}` : '';
+  page();
+  txt('WINGS 会計報告書', W / 2, y, {s:40, b:true, a:'center'}); y += 58;
+  txt(`対象期間：${kkPeriod(r)}`, W / 2, y, {s:24, a:'center'}); y += 36;
+  txt(`作成日：${fmtYmd(ymd(new Date(r.at || Date.now())))}`, R, y, {s:19, a:'right', col:'#555'}); y += 26;
+  [['前からの繰越', r.carry], ['収入の合計', s.i], ['支出の合計', s.o], ['残高', s.end]].forEach(([t, n], i) => {
+    const w = (R - L) / 4, x = L + w * i; c.strokeStyle = '#999'; c.lineWidth = 1; c.strokeRect(x, y, w, 92);
+    txt(t, x + w / 2, y + 26, {s:19, a:'center', col:'#444'}); txt(yen(n), x + w / 2, y + 62, {s:30, b:true, a:'center'}); });
+  y += 122;
+  for (const l of [['in', '収入の内訳：'], ['out', '支出の内訳：']].flatMap(([k, t]) => { const a = s.items.filter(x => x.kind === k); return a.length ? wrap(t + a.map(x => `${x.item} ${yen(x.sum)}`).join(' ／ '), R - L, 20) : []; })) { txt(l, L, y, {s:20}); y += 28; }
+  y += 12; head();
+  let bal = r.carry;
+  txt('前からの繰越', cols[1][0] + 10, y + 21, {s:20, col:'#555'}); txt(yen(bal), right(5), y + 21, {s:20, a:'right'}); y += 42; line(L, y, R, y);
+  for (const x of r.rows) {
+    bal += kkSigned(x);
+    let nt = wrap([x.note, x.ev && `〔${x.ev}〕`].filter(Boolean).join('\n'), cols[2][1] - 20, 19), first = true;
+    const it = wrap(x.item, cols[1][1] - 20, 20);
+    // 備考が長いときは次のページに続ける
+    while (first || nt.length) {
+      const room = Math.floor((H - 100 - y - 16) / 27);
+      if (room < Math.min(3, Math.max(nt.length, it.length))) { page(); head(); continue; }
+      const part = nt.splice(0, room), h = Math.max(part.length, first ? it.length : 1) * 27 + 16;
+      if (first) {
+        txt(fmtDay(x.date), L + 10, y + 22, {s:20}); it.forEach((l, i) => txt(l, cols[1][0] + 10, y + 22 + i * 27, {s:20}));
+        txt(x.amount.toLocaleString('ja-JP'), right(x.kind === 'in' ? 3 : 4), y + 22, {s:20, a:'right'}); txt(yen(bal), right(5), y + 22, {s:20, a:'right'});
+      }
+      part.forEach((l, i) => txt(l, cols[2][0] + 10, y + 22 + i * 27, {s:19}));
+      y += h; line(L, y, R, y, 1, '#ccc'); first = false;
+    }
+  }
+  if (y > H - 160) { page(); head(); }
+  txt('合計', cols[1][0] + 10, y + 24, {s:21, b:true}); txt(s.i.toLocaleString('ja-JP'), right(3), y + 24, {s:21, b:true, a:'right'}); txt(s.o.toLocaleString('ja-JP'), right(4), y + 24, {s:21, b:true, a:'right'}); txt(yen(s.end), right(5), y + 24, {s:21, b:true, a:'right'});
+  y += 48; line(L, y, R, y, 2, '#333'); y += 50;
+  // アプリで確認した人
+  const done = r.to ? kkChecks(r) : [];
+  if (done.length) {
+    if (y + 80 > H - 90) page();
+    txt('アプリでの確認', L, y, {s:23, b:true}); y += 36;
+    for (const p of done) { if (y > H - 110) page(); txt(`${p.at ? '☑ 確認済み' : '☐ 未確認'}　${p.name}${p.at ? '　' + fmtYmd(ymd(new Date(p.at))) : ''}`, L + 10, y, {s:20}); y += 32; }
+    y += 24;
+  }
+  // 印刷して見せたときの確認欄
+  if (y + 175 > H - 80) page();
+  txt('確認欄(内容を確認しました)', L, y, {s:23, b:true}); y += 26;
+  const cw = (R - L) / 4;
+  for (let i = 0; i < 4; i++) { c.strokeStyle = '#777'; c.lineWidth = 1; c.strokeRect(L + cw * i, y, cw, 40); c.strokeRect(L + cw * i, y + 40, cw, 100); txt('☐ 確認済み', L + cw * i + 12, y + 20, {s:19}); txt('署名', L + cw * i + 12, y + 58, {s:16, col:'#666'}); txt('　　月　　日', L + cw * (i + 1) - 12, y + 122, {s:17, a:'right', col:'#444'}); }
+  const N = pages.length;
+  pages.forEach(([cv, cx], i) => { c = cx; txt(`${i + 1} / ${N}`, W / 2, H - 45, {s:18, a:'center', col:'#666'}); });
+  // PDFの組み立て
+  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const off = [];
+  const obj = (n, b) => { off[n] = out.length; out += `${n} 0 obj\n${b}\nendobj\n`; };
+  obj(1, '<</Type/Catalog/Pages 2 0 R>>');
+  obj(2, `<</Type/Pages/Count ${N}/Kids[${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`);
+  pages.forEach(([cv], i) => {
+    const n = 3 + i * 3, img = atob(cv.toDataURL('image/jpeg', .9).split(',')[1]), draw = 'q 595.28 0 0 841.89 0 0 cm /I Do Q';
+    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ${n + 2} 0 R>>>>/Contents ${n + 1} 0 R>>`);
+    obj(n + 1, `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);
+    obj(n + 2, `<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.length}>>\nstream\n${img}\nendstream`);
+  });
+  const x0 = out.length, cnt = 3 + N * 3;
+  out += `xref\n0 ${cnt}\n0000000000 65535 f \n${off.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${cnt}/Root 1 0 R>>\nstartxref\n${x0}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i);
+  return new Blob([u], {type:'application/pdf'});
+}
+function kkPdfOut(r, open){
+  const url = URL.createObjectURL(kkPdf(r)), a = document.createElement('a');
+  a.href = url; if (open) a.target = '_blank'; else a.download = `会計報告_${r.from}_${r.to2}.pdf`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+}
+const kkPdfBtns = id => `<button data-kkpdf="${id}">📄 PDFを保存</button><button data-kkprint="${id}">🖨 PDFを開いて印刷</button>`;
+
+/* 会計タブの「期間を選んで出力・確認」(会計係) */
+function kkRepBox(){
+  const m = S.kkM, st = S.kkR ||= {from:ymd(m), to:ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0)), pick:new Set(), share:false};
+  const reps = (isKaikei() ? [...S.kaikeiReports] : []).sort((a, b) => b.at - a.at), us = S.users.filter(u => !u.deleted);
+  return `<div class="card" style="margin-top:14px" id="kkRep"><h3>期間を選んで出力${isKaikei() ? '・確認' : ''}</h3>
+    <div class="kkRow"><input type="date" id="kkFrom" value="${st.from}"> 〜 <input type="date" id="kkTo" value="${st.to}"></div>
+    <div class="kkRow"><button data-kkset="month">表示中の月</button><button data-kkset="year">今年度</button><button data-kkset="all">すべて</button></div>
+    <div class="meta" id="kkInfo"></div>
+    <div class="kkRow">${kkPdfBtns('now')}${isKaikei() ? '<button class="primary" id="kkShare">👀 アプリで見せる</button>' : ''}</div>
+    ${st.share ? `<div class="kkBox"><h4>見せる人を選んでください</h4><div class="meta">選んだ人だけに、この期間の内容が表示されます。</div>
+      <div class="chips" style="margin:8px 0"><label><input type="checkbox" id="kkAll" ${us.length && us.every(u => st.pick.has(u.id)) ? 'checked' : ''}>全員</label>
+      ${us.map(u => `<label><input type="checkbox" class="kkWho" value="${esc(u.id)}" ${st.pick.has(u.id) ? 'checked' : ''}>${esc(u.name)}</label>`).join('')}</div>
+      <div class="kkRow"><button class="primary" id="kkSend">この人たちに見せる</button><button id="kkNo">やめる</button></div></div>` : ''}
+    <div class="err" id="kkErr"></div>
+    ${reps.length ? `<h4>アプリで見せている報告</h4>${reps.map(r => `<div class="kkRepItem"><b>${kkPeriod(r)}</b> <span class="meta">${fmtAt(r.at)}に作成・確認 ${kkChecks(r).filter(c => c.at).length}/${r.to.length}人</span>
+      ${kkStale(r) ? '<div class="banner" style="margin:6px 0">この報告を見せた後に、会計の記録が変わっています。相手に見えているのは変更前の内容です。</div>' : ''}
+      ${kkChecksHtml(r)}${S.kkOpen === r.id ? kkReportHtml(r) : ''}
+      <div class="kkRow"><button data-kkview="${r.id}">${S.kkOpen === r.id ? '内容を閉じる' : '内容を見る'}</button>${kkPdfBtns(r.id)}<button class="danger" data-kkback="${r.id}">取り下げ</button></div></div>`).join('')}` : ''}</div>`;
+}
+function kkBindPdf(root){
+  const get = id => { if (id !== 'now') return S.kaikeiReports.find(r => r.id === id); return kkNow(); };
+  root.querySelectorAll('[data-kkpdf],[data-kkprint]').forEach(b => b.onclick = () => { const r = get(b.dataset.kkpdf || b.dataset.kkprint); if (r) kkPdfOut(r, !!b.dataset.kkprint); });
+}
+// 選択中の期間の報告。期間がおかしい・記録がないときは理由を出して null
+function kkNow(){
+  const {from, to} = S.kkR, r = from && to && from <= to ? kkMake(from, to) : null;
+  $('kkErr').textContent = !from || !to ? '期間を入力してください' : !r ? '終わりの日は、始まりの日以降にしてください' : !r.rows.length ? 'この期間の記録はありません' : '';
+  return r?.rows.length ? r : null;
+}
+function kkBindRep(){
+  const st = S.kkR, box = $('kkRep');
+  const info = () => { const r = st.from && st.to && st.from <= st.to ? kkMake(st.from, st.to) : null, s = r && kkSums(r); $('kkErr').textContent = ''; $('kkInfo').textContent = r ? `${r.rows.length}件：収入 ${yen(s.i)} ／ 支出 ${yen(s.o)} ／ 期間末の残高 ${yen(s.end)}` : '期間を確認してください'; };
+  info(); kkBindPdf(box);
+  $('kkFrom').onchange = () => { st.from = $('kkFrom').value; info(); };
+  $('kkTo').onchange = () => { st.to = $('kkTo').value; info(); };
+  box.querySelectorAll('[data-kkset]').forEach(b => b.onclick = () => {
+    const m = S.kkM, n = new Date(), y = n.getFullYear() - (n.getMonth() < 3 ? 1 : 0), ds = kkList().map(kkDate).sort();
+    [st.from, st.to] = b.dataset.kkset === 'month' ? [ymd(m), ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0))] : b.dataset.kkset === 'year' ? [`${y}-04-01`, `${y + 1}-03-31`] : [ds[0] || ymd(n), ds.at(-1) || ymd(n)];
+    $('kkFrom').value = st.from; $('kkTo').value = st.to; info();
+  });
+  if (!isKaikei()) return;
+  $('kkShare').onclick = () => { if (!kkNow()) return; st.share = true; renderKaikei(); };
+  if (st.share) {
+    $('kkAll').onchange = () => { st.pick = new Set($('kkAll').checked ? [...box.querySelectorAll('.kkWho')].map(c => c.value) : []); renderKaikei(); };
+    box.querySelectorAll('.kkWho').forEach(c => c.onchange = () => { c.checked ? st.pick.add(c.value) : st.pick.delete(c.value); renderKaikei(); });
+    $('kkNo').onclick = () => { st.share = false; renderKaikei(); };
+    $('kkSend').onclick = async () => {
+      const r = kkNow(), us = S.users.filter(u => !u.deleted && st.pick.has(u.id));
+      if (!r) return;
+      if (!us.length) { $('kkErr').textContent = '見せる人を1人以上選んでください'; return; }
+      $('kkSend').disabled = true;
+      try { await store.add('kaikeiReports', {...r, to:us.map(u => u.id), names:Object.fromEntries(us.map(u => [u.id, u.name])), checks:{}, at:Date.now()}); st.share = false; st.pick = new Set(); renderKaikei(); }
+      catch (e) { $('kkSend').disabled = false; saveErr(e); }
+    };
+  }
+  box.querySelectorAll('[data-kkview]').forEach(b => b.onclick = () => { S.kkOpen = S.kkOpen === b.dataset.kkview ? '' : b.dataset.kkview; renderKaikei(); });
+  box.querySelectorAll('[data-kkback]').forEach(b => b.onclick = async () => {
+    if (!confirm('この報告を取り下げますか？\n相手の画面から消え、確認済みの記録も消えます(会計の記録は消えません)。')) return;
+    try { await store.remove('kaikeiReports', b.dataset.kkback); } catch (e) { saveErr(e); }
+  });
+}
+/* 見せてもらった人の「会計報告」タブ */
+function renderKkRep(){
+  $('view-kkrep').innerHTML = kkMine().map(r => { const my = r.checks?.[S.auth.uid]; return `<div class="card" style="margin-bottom:14px"><h3>会計報告 ${kkPeriod(r)}</h3>
+    ${kkReportHtml(r)}
+    <div class="kkBox">${my ? `<b style="color:var(--ok)">✅ 確認済み</b> <span class="meta">${fmtAt(my.at)}</span>` : `内容を見て、問題なければ押してください。<div class="kkRow"><button class="primary" data-kkok="${r.id}">✓ 確認しました</button></div>`}</div>
+    ${kkChecksHtml(r)}<div class="kkRow">${kkPdfBtns(r.id)}</div></div>`; }).join('');
+  kkBindPdf($('view-kkrep'));
+  $('view-kkrep').querySelectorAll('[data-kkok]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await store.update('kaikeiReports', b.dataset.kkok, {['checks.' + S.auth.uid]:{at:Date.now()}}); } catch (e) { b.disabled = false; saveErr(e); }
+  });
+}
+
 /* ---------- 添付ファイル ---------- */
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 const viewable = t => /^(application\/pdf|image\/|text\/)/.test(t || '');
@@ -1267,6 +1651,7 @@ function renderDay(date){
           <h4>子供の出欠(参加 ${attN(e, 'o')}人・不参加 ${attN(e, 'x')}人)</h4>${kidAttSummary(e)}
           ${isCoachEv(e) ? '' : `<h4>指導者の出欠(○ ${countAtt(e, coaches())})</h4>${attTable(e, coaches(), '「メンバー」タブで指導者を登録してください')}`}` : ''}
         ${hasEscort(e) ? escortTable(e) : ''}
+        ${seesKaikei() ? kkBox(e) : ''}
         ${isMaster() ? `<div class="actions"><button data-copy="${e.id}">📋 コピー</button><button data-edit="${e.id}">予定を編集</button><button class="danger" data-del="${e.id}">削除</button></div>` : ''}
         ${isMaster() && hasEscort(e) ? escortSummary(e) : ''}
       </div>`;
@@ -1275,6 +1660,7 @@ function renderDay(date){
     <div class="actions">
       ${isMaster() && evs.length > 1 ? '<button id="copyAll">📋 この日の予定をまとめてコピー</button>' : ''}
       ${isMaster() ? '<button class="primary" id="addEv">＋ 予定を追加</button>' : ''}<button id="closeM">閉じる</button></div>`;
+  kkBind($('modalBody'));
   $('closeM').onclick = () => tryClose();
   if ($('addEv')) $('addEv').onclick = () => editEvent(null, date);
   // 当番希望と、希望から決めた当番はコピーしない
@@ -2382,6 +2768,7 @@ const siblingsOf = m => m.familyId ? kids().filter(k => k.id !== m.id && k.famil
 
 /* ---------- アカウント設定 ---------- */
 function renderSettings(){
+  if (isKaikei()) { $('rsHelp').textContent = '会計係のアカウントはメールを受け取れないため、Firebaseの管理画面でパスワードを再設定してください。'; $('rsSend').classList.add('hidden'); }
   const u = me(); if (!u) return;
   $('sEmail').textContent = (isMaster() ? 'マスター権限のアカウント：' : 'ログイン中のアカウント：') + loginName(u.email || S.auth.email);
   $('sName').value = u.name || '';
@@ -2600,15 +2987,15 @@ function renderBell(){
   const list = unanswered(), due = list.filter(x => x.due);
   const reqs = isMaster() ? requests() : [], link = needLink(), todo = dutyTodo();
   const esTodo = escortTodo();
-  const n = list.length + reqs.length + (link ? 1 : 0) + todo.length + esTodo.length;
+  const n = list.length + reqs.length + (link ? 1 : 0) + todo.length + esTodo.length + kkTodo().length;
   $('bellCount').textContent = n;
   $('bellCount').classList.toggle('hidden', !n);
   // ログイン直後、締切(前日)を迎えた未回答・子供の未選択・承認待ちの申請があれば自動で表示＋ブラウザ通知
-  if (!S.noticeShown && S.members.length && me() && S.loaded?.events) {
+  if (!S.noticeShown && S.members.length && me() && S.loaded?.events && S.loaded?.kaikeiReports) {
     S.noticeShown = true;
     const askPush = pushAskable() && !lsGet(PUSH_ASKED);
     if (askPush) lsSet(PUSH_ASKED, '1');
-    if (link || reqs.length || todo.length || askPush || esTodo.some(x => x.due)) openNotices();
+    if (link || reqs.length || todo.length || kkTodo().length || askPush || esTodo.some(x => x.due)) openNotices();
     else if (due.length) {
       openNotices();
       if ('Notification' in window && Notification.permission === 'granted')
@@ -2702,6 +3089,7 @@ function renderNotices(){
   $('modalBody').innerHTML = `<h3>🔔 お知らせ</h3>
     ${pushAskable() ? `<div class="notice" style="cursor:default">📲 <b>スマホ通知をオンにしてください</b><br>
       <span class="meta">${iosNeedsHome() ? IOS_GUIDE : '引率・車出しの回答期限の前日にお知らせします。下の「この端末で通知を受け取る」を押してください。'}</span></div>` : ''}
+    ${kkTodo().map(r => `<div class="notice due" data-kkgo="1">💰 <b>会計報告の確認をお願いします</b><br><span class="meta">${kkPeriod(r)}</span></div>`).join('')}
     ${esTodo.map(({e, due}) => `<div class="notice ${due ? 'due' : ''}" data-date="${e.date}">${due ? '<b style="color:var(--ng)">【期限間近】</b>' : ''}🚗 ${fmtDay(e.date)} <b>${esc(evLabel(e))}</b> の引率・車出しが未回答<br><span class="meta">回答期限：${fmtEsDl(e.escortDeadline)}</span></div>`).join('')}
     ${todo.map(k => `<div class="notice due" data-dmonth="${k}">🧺 <b>${+k.slice(5)}月の${DM().tab}が未入力です</b><br>
       <span class="meta">${DM().can}を選んで「決定」、ない場合は「${DM().ngLabel}」を押してください。</span></div>`).join('')}
@@ -2723,6 +3111,7 @@ function renderNotices(){
       ${'Notification' in window && Notification.permission === 'default' ? '<button id="nPerm">この端末で通知を受け取る</button>' : ''}
       <button id="nClose">閉じる</button></div>`;
   $('nClose').onclick = () => tryClose();
+  $('modalBody').querySelectorAll('[data-kkgo]').forEach(n => n.onclick = () => { closeModal(); goTab('kkrep'); });
   if ($('nSettings')) $('nSettings').onclick = () => { closeModal(); S.tab = 'settings'; S.settingsDirty = false; render(); };
   bindReqButtons($('modalBody'));
   if ($('nPerm')) $('nPerm').onclick = () => enablePush().then(() => renderNotices());
