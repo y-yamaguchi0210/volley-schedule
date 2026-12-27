@@ -1283,22 +1283,17 @@ function kkTable(list, full){
     <td class="n ${k.kind === 'in' ? 'kkIn' : 'kkOut'}">${k.kind === 'in' ? '＋' : '−'}${yen(k.amount)}</td>
     ${isKaikei() ? `<td class="b"><button data-kkedit="${k.id}">直す</button> <button class="danger" data-kkdel="${k.id}">削除</button></td>` : ''}</tr>`).join('')}</table>`;
 }
-// key = 予定のID。予定に関係しない記録(会計タブ)は 'free'
+// 会計の記録は会計タブだけで扱い、カレンダー(予定の画面)には出さない。key は 'free' のみ
 function kkForm(key){
   const d = (S.kkD ||= {})[key] || {};
   return `<div class="kkForm" data-kk="${key}">
-    ${key === 'free' ? `<input type="date" data-f="date" value="${esc(d.date || ymd(new Date()))}">` : ''}
+    <input type="date" data-f="date" value="${esc(d.date || ymd(new Date()))}">
     <select data-f="kind"><option value="in">収入</option><option value="out" ${d.kind === 'out' ? 'selected' : ''}>支出</option></select>
     <select data-f="label">${kkOpts(d.kind, d.label)}</select>
     <input data-f="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="金額(円)" value="${esc(d.amount)}">
     <textarea data-f="note" rows="2" placeholder="備考(詳細を記入)">${esc(d.note)}</textarea>
     <button type="button" class="primary" data-kksave>${d.id ? '変更を保存' : '追加'}</button>${d.id ? '<button type="button" data-kkcancel>やめる</button>' : ''}
     <div class="err" style="flex-basis:100%"></div></div>`;
-}
-function kkBox(e){
-  const list = S.kaikei.filter(k => k.eventId === e.id).sort((a, b) => a.at - b.at);
-  return `<div class="kkBox"><h4>💰 会計 <span class="meta">(会計係とマスターだけに表示)</span></h4>${kkTable(list)}
-    ${list.length ? `<div style="text-align:right;margin-top:6px">差引 <b>${yen(kkTotal(list, 'in') - kkTotal(list, 'out'))}</b></div>` : ''}${isKaikei() ? kkForm(e.id) : ''}</div>`;
 }
 function renderKaikei(){
   if (!seesKaikei()) return;
@@ -1321,12 +1316,12 @@ function kkBind(root){
     const key = f.dataset.kk, val = n => f.querySelector(`[data-f=${n}]`)?.value;
     f.oninput = ev => { if (ev.target.dataset.f === 'kind') f.querySelector('[data-f=label]').innerHTML = kkOpts(val('kind')); S.kkD[key] = {...S.kkD[key], date:val('date'), kind:val('kind'), label:val('label'), note:val('note'), amount:val('amount')}; };
     f.querySelector('[data-kksave]').onclick = async () => {
-      const id = S.kkD[key]?.id, old = S.kaikei.find(k => k.id === id), e = S.events.find(x => x.id === key), amount = Number(val('amount')), label = val('label'), note = val('note').trim();
+      const id = S.kkD[key]?.id, old = S.kaikei.find(k => k.id === id), amount = Number(val('amount')), label = val('label'), note = val('note').trim();
       const err = f.querySelector('.err');
-      if (key === 'free' && !val('date')) { err.textContent = '日付を入力してください'; return; }
+      if (!val('date')) { err.textContent = '日付を入力してください'; return; }
       if (!label) { err.textContent = '項目を選択してください'; return; }
       if (!Number.isInteger(amount) || amount <= 0) { err.textContent = '金額は1円以上の整数で入力してください'; return; }
-      const data = {kind:val('kind'), label, note, amount, date:e ? e.date : val('date'), eventId:e ? e.id : '', eventName:e ? evLabel(e) : ''};
+      const data = {kind:val('kind'), label, note, amount, date:val('date'), eventId:'', eventName:old ? (kkEv(old) ? evLabel(kkEv(old)) : old.eventName || '') : ''};
       try {
         if (old) await store.update('kaikei', id, data); else await store.add('kaikei', {...data, at:Date.now()});
         delete S.kkD[key]; again();
@@ -1336,10 +1331,8 @@ function kkBind(root){
   });
   root.querySelectorAll('[data-kkedit]').forEach(b => b.onclick = () => {
     const k = S.kaikei.find(x => x.id === b.dataset.kkedit); if (!k) return;
-    // 予定の記録を会計タブから直すときは、その予定の画面を開いて直す
     if (k.month) { S.kkFM = new Date(k.date + 'T00:00:00'); goTab('kkfee'); }
-    else if (kkEv(k)) { S.kkD[k.eventId] = {...k}; openDay(kkEv(k).date); }
-    else { S.kkD.free = {...k}; again(); }
+    else { S.kkD.free = {...k, date:kkDate(k)}; again(); }
   });
   root.querySelectorAll('[data-kkdel]').forEach(b => b.onclick = async () => {
     const k = S.kaikei.find(x => x.id === b.dataset.kkdel);
@@ -1651,7 +1644,6 @@ function renderDay(date){
           <h4>子供の出欠(参加 ${attN(e, 'o')}人・不参加 ${attN(e, 'x')}人)</h4>${kidAttSummary(e)}
           ${isCoachEv(e) ? '' : `<h4>指導者の出欠(○ ${countAtt(e, coaches())})</h4>${attTable(e, coaches(), '「メンバー」タブで指導者を登録してください')}`}` : ''}
         ${hasEscort(e) ? escortTable(e) : ''}
-        ${seesKaikei() ? kkBox(e) : ''}
         ${isMaster() ? `<div class="actions"><button data-copy="${e.id}">📋 コピー</button><button data-edit="${e.id}">予定を編集</button><button class="danger" data-del="${e.id}">削除</button></div>` : ''}
         ${isMaster() && hasEscort(e) ? escortSummary(e) : ''}
       </div>`;
@@ -1660,7 +1652,6 @@ function renderDay(date){
     <div class="actions">
       ${isMaster() && evs.length > 1 ? '<button id="copyAll">📋 この日の予定をまとめてコピー</button>' : ''}
       ${isMaster() ? '<button class="primary" id="addEv">＋ 予定を追加</button>' : ''}<button id="closeM">閉じる</button></div>`;
-  kkBind($('modalBody'));
   $('closeM').onclick = () => tryClose();
   if ($('addEv')) $('addEv').onclick = () => editEvent(null, date);
   // 当番希望と、希望から決めた当番はコピーしない
