@@ -198,10 +198,11 @@ h4{margin:14px 0 2px;font-size:14px}
 .notice.due{border-color:#f3c2c2;background:#fff5f5}
 .mine{background:#fffbe6}
 body:not(.is-master) .masterOnly,body.is-master .notMaster{display:none!important}
-/* kkView：会計係とマスターだけに出す。notKaikei：会計係には出さない */
-body:not(.is-kaikei):not(.is-master) .kkView,body.is-kaikei .notKaikei,body.is-kaikei .notMaster{display:none!important}
+/* kkView：会計係とマスターだけに出す。notKaikei：会計専用アカウントには出さない(会計係に指定された保護者には出す) */
+body:not(.is-kaikei):not(.is-master) .kkView,body.is-kkacct .notKaikei,body.is-kkacct .notMaster{display:none!important}
 .kkBox{border:1px solid #f0c36d;background:#fffaf0;border-radius:10px;padding:10px 12px;margin-top:10px}
 .kkBox h4{margin:0 0 6px}
+.kkTag{display:inline-block;background:#fffaf0;border:1px solid #f0c36d;border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
 .kkTbl{width:100%;border-collapse:collapse;font-size:14px}
 .kkTbl td,.kkTbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 .kkTbl .n{text-align:right;white-space:nowrap}
@@ -525,7 +526,8 @@ const USE_FIREBASE = !!(window.FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && wind
 const MASTER_LOGIN = 'wings.com', LOGIN_DOMAIN = '@example.com';
 const toEmail = id => id.includes('@') ? id : id + LOGIN_DOMAIN;
 const MASTER_EMAIL = toEmail(MASTER_LOGIN);
-// 会計係のアカウント(アカウント名 kaikei.com)。会計データ(kaikei)を編集できるのはこのアカウントだけ。マスターは見るだけ
+// 会計専用アカウント(アカウント名 kaikei.com)。会計データ(kaikei)を編集できるのは、このアカウントと、
+// マスターが会計係に指定したアカウント(users の kaikei:true)だけ。マスターは見るだけ
 const KAIKEI_EMAIL = toEmail('kaikei.com');
 const loginName = email => String(email || '').endsWith(LOGIN_DOMAIN) ? email.slice(0, -LOGIN_DOMAIN.length) : email;
 const store = USE_FIREBASE ? firebaseStore() : localStore();
@@ -587,10 +589,10 @@ function firebaseStore(){
       await u.delete();
     },
     resetPassword(email){ auth.languageCode = 'ja'; return auth.sendPasswordResetEmail(email); },
-    subscribe(col, cb, onErr){
+    subscribe(col, cb, onErr, all){
       let q = db.collection(col);
       // 会計報告は、会計係以外は自分に見せられたものだけを読み込む(ルールでもそれ以外は読めないようにする)
-      if (col === 'kaikeiReports' && auth.currentUser.email !== KAIKEI_EMAIL) q = q.where('to', 'array-contains', auth.currentUser.uid);
+      if (col === 'kaikeiReports' && !all) q = q.where('to', 'array-contains', auth.currentUser.uid);
       if (col === 'logs') q = q.orderBy('at','desc').limit(200);
       return q.onSnapshot(s => cb(wrap(s)), e => { if (!auth.currentUser) return; if (onErr) onErr(e); else alert('読み込みエラー: ' + e.message); });
     },
@@ -619,14 +621,14 @@ function localStore(){
   const subs = {}, authSubs = [];
   const save = () => { localStorage.setItem(KEY, JSON.stringify(data)); };
   const col = c => (data[c] ||= {});
-  const list = c => {
+  const list = (c, all) => {
     let a = Object.entries(col(c)).map(([id, v]) => ({id, ...v}));
     if (c === 'users') a = a.map(({password, ...u}) => u);
-    if (c === 'kaikeiReports' && session()?.email !== KAIKEI_EMAIL) a = a.filter(r => r.to.includes(session()?.uid));
+    if (c === 'kaikeiReports' && !all) a = a.filter(r => r.to.includes(session()?.uid));
     if (c === 'logs') a = a.sort((x, y) => y.at - x.at).slice(0, 200);
     return a;
   };
-  const emit = c => (subs[c] || []).forEach(cb => cb(list(c)));
+  const emit = c => (subs[c] || []).forEach(f => f());
   const uid = () => Math.random().toString(36).slice(2, 12);
   const session = () => { const id = localStorage.getItem(SKEY); const u = id && col('users')[id]; return u ? {uid:id, email:u.email} : null; };
   const fireAuth = () => authSubs.forEach(cb => cb(session()));
@@ -668,7 +670,7 @@ function localStore(){
       localStorage.setItem(SKEY, e[0]); fireAuth();
     },
     async signOut(){ localStorage.removeItem(SKEY); fireAuth(); },
-    subscribe(c, cb){ (subs[c] ||= []).push(cb); setTimeout(() => cb(list(c))); return () => { subs[c] = subs[c].filter(f => f !== cb); }; },
+    subscribe(c, cb, onErr, all){ const f = () => cb(list(c, all)); (subs[c] ||= []).push(f); setTimeout(f); return () => { subs[c] = subs[c].filter(x => x !== f); }; },
     async add(c, d){ const id = uid(); col(c)[id] = d; save(); emit(c); return {id}; },
     async update(c, id, patch){
       const doc = col(c)[id]; if (!doc) return;
@@ -918,7 +920,7 @@ function handleAuth(a){
   if (a && !S.unsubs) {
     // 更新履歴(logs)はマスターだけが読み込む(Firestoreのルールでもマスター以外は読めない)
     // マスターは private(メールアドレス)と claims(使用中の名前)、config(合言葉)も読み込む
-    S.unsubs = ['users', 'members', 'events', ...(isMaster() ? ['logs', 'private', 'claims', 'config'] : []), ...(seesKaikei() ? ['kaikei'] : []), 'kaikeiReports'].map(c => store.subscribe(c, rows => {
+    S.unsubs = ['users', 'members', 'events', ...(isMaster() ? ['logs', 'private', 'claims', 'config'] : [])].map(c => store.subscribe(c, rows => {
       if (c === 'users') {
         // マスターが削除したアカウントは deleted フラグ付きで残る → 一覧から除外
         S.usersLoaded = true;
@@ -931,12 +933,15 @@ function handleAuth(a){
       S[c] = rows;
       (S.loaded ||= {})[c] = true;
       if (kickIfDeleted()) return;
+      if (c === 'users') syncKk();
       ensureMasterProfile(); render();
-    }, e => { if (c === 'kaikeiReports') { (S.loaded ||= {})[c] = true; render(); } return ['private', 'claims', 'config', 'kaikeiReports'].includes(c) || denied(e); }));
+    }, e => ['private', 'claims', 'config'].includes(c) || denied(e)));
+    syncKk();
   }
   if (!a && S.unsubs) {
     // ログアウト時は購読を解除(次のログインで購読し直す)
     S.unsubs.forEach(u => typeof u === 'function' && u());
+    stopKk();
     S.unsubs = null; S.usersLoaded = false; S.rawUsers = [];
     S.users = S.members = S.events = S.kaikei = S.kaikeiReports = S.logs = S.private = S.claims = S.config = [];
     S.dutyPick = null; S.attPick = null; S.attKid = ''; S.loaded = {}; S.kkD = {}; S.kkFee = {}; S.kkFM = null; S.kkR = null; S.kkM = null; S.kkOpen = '';
@@ -944,6 +949,19 @@ function handleAuth(a){
   if (kickIfDeleted()) return;
   ensureMasterProfile();
   render();
+}
+// 会計(kaikei)・会計報告(kaikeiReports)の読み込み。ログイン中にマスターが会計係に指定・解除したら、その場で読み込み直す
+function stopKk(){ (S.kkSubs || []).forEach(u => typeof u === 'function' && u()); S.kkSubs = null; S.kkKey = ''; }
+function syncKk(){
+  const all = isKaikei(), key = `${seesKaikei()}|${all}`;
+  if (!S.auth || S.kkKey === key) return;
+  stopKk();
+  S.kkKey = key; S.kaikei = []; S.kaikeiReports = [];
+  S.kkD = {}; S.kkFee = {}; S.kkR = null; S.kkOpen = '';
+  S.kkSubs = [...(seesKaikei() ? ['kaikei'] : []), 'kaikeiReports'].map(c => store.subscribe(c, rows => {
+    if (S.kkKey !== key) return;
+    S[c] = rows; (S.loaded ||= {})[c] = true; render();
+  }, e => { console.warn(c, e); if (S.kkKey === key) { (S.loaded ||= {})[c] = true; render(); } }, all));
 }
 // 読み込みを拒否された(合言葉の登録がない・削除済み)アカウントはログアウト
 function denied(e){
@@ -968,7 +986,9 @@ function ensureMasterProfile(){
   store.set('users', S.auth.uid, {name:'マスター', role:'master', email:S.auth.email, notify:false, childIds:[], coachId:'', createdAt:Date.now()})
     .finally(() => S.creatingMaster = false);
 }
-const isKaikei = () => !!S.auth && S.auth.email === KAIKEI_EMAIL;
+// isKkAcct：会計専用アカウント(kaikei.com)。isKaikei：会計を編集できる人(会計専用アカウント＋マスターが会計係に指定した人)
+const isKkAcct = () => !!S.auth && S.auth.email === KAIKEI_EMAIL;
+const isKaikei = () => isKkAcct() || (!isMaster() && me()?.kaikei === true);
 const isMaster = () => !!S.auth && S.auth.email === MASTER_EMAIL;
 const seesKaikei = () => isKaikei() || isMaster();
 const roleLabel = u => u?.email === MASTER_EMAIL || u?.role === 'master' ? 'マスター' : u?.role === 'coach' ? '指導者' : '保護者';
@@ -983,10 +1003,11 @@ function render(){
   $('auth').classList.toggle('hidden', inApp);
   $('tabs').classList.toggle('hidden', !inApp);
   $('logoutBtn').classList.toggle('hidden', !inApp);
-  $('who').textContent = isKaikei() ? '会計係でログイン中' : inApp ? `${myName()} さん(${isMaster() ? 'マスター' : roleLabel(me())})でログイン中` : '';
+  $('who').textContent = isKkAcct() ? '会計係でログイン中' : inApp ? `${myName()} さん(${isMaster() ? 'マスター' : roleLabel(me())}${isKaikei() ? '・会計係' : ''})でログイン中` : '';
   document.body.classList.toggle('is-master', isMaster());
   document.body.classList.toggle('is-kaikei', isKaikei());
-  if (isKaikei() ? !['cal', 'kaikei', 'kkfee', 'settings'].includes(S.tab) : !isMaster() && ['kaikei', 'kkfee'].includes(S.tab)) S.tab = 'cal';
+  document.body.classList.toggle('is-kkacct', isKkAcct());
+  if (isKkAcct() ? !['cal', 'kaikei', 'kkfee', 'settings'].includes(S.tab) : !seesKaikei() && ['kaikei', 'kkfee'].includes(S.tab)) S.tab = 'cal';
   // 当番希望日タブはマスターがオンにしたときだけ、保護者・指導者に表示(マスターには出さない)
   // 締切の時刻ちょうどに表示を切り替えるため、その時刻に再描画を予約
   if (inApp) dutyAutoOff();
@@ -1272,7 +1293,7 @@ const kkOpts = (kind, cur) => { const a = KK_ITEMS[kind] || KK_ITEMS.in; return 
 const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
 const kkEv = k => k.eventId && S.events.find(e => e.id === k.eventId);
 const kkDate = k => kkEv(k)?.date || k.date;
-const KK_RO = '<div class="meta" style="margin-top:10px">見るだけの表示です。編集できるのは会計係のアカウントだけです。</div>';
+const KK_RO = '<div class="meta" style="margin-top:10px">見るだけの表示です。編集できるのは会計係だけです。</div>';
 const kkTotal = (list, kind) => list.filter(k => k.kind === kind).reduce((n, k) => n + k.amount, 0);
 // 入力中は、他の人の回答などで画面が更新されても書き直さない
 const kkTyping = () => !!document.activeElement?.closest?.('.kkForm,.kkFee input,#kkFrom,#kkTo');
@@ -1401,7 +1422,7 @@ setInterval(() => { if (seesKaikei() && kkLastMonth !== kkThisMonth() && !kkTypi
    会計係が「アプリで見せる」を押すと、その時点の内容の写しを kaikeiReports に保存する。
    見られるのは会計係と、選ばれた人(to)だけ。元の会計データ(kaikei)は会計係以外には見えないまま */
 const kkSigned = r => (r.kind === 'in' ? 1 : -1) * r.amount;
-const kkMine = () => isKaikei() || !S.auth ? [] : S.kaikeiReports.filter(r => r.to.includes(S.auth.uid)).sort((a, b) => b.at - a.at);
+const kkMine = () => isKkAcct() || !S.auth ? [] : S.kaikeiReports.filter(r => r.to.includes(S.auth.uid)).sort((a, b) => b.at - a.at);
 const kkTodo = () => kkMine().filter(r => !r.checks?.[S.auth.uid]);
 const fmtYmd = k => { const [y, m, d] = k.split('-'); return `${y}年${+m}月${+d}日`; };
 const kkPeriod = r => `${fmtYmd(r.from)}〜${fmtYmd(r.to2)}`;
@@ -1517,7 +1538,7 @@ const kkPdfBtns = id => `<button data-kkpdf="${id}">📄 PDFを保存</button><b
 /* 会計タブの「期間を選んで出力・確認」(会計係) */
 function kkRepBox(){
   const m = S.kkM, st = S.kkR ||= {from:ymd(m), to:ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0)), pick:new Set(), share:false};
-  const reps = (isKaikei() ? [...S.kaikeiReports] : []).sort((a, b) => b.at - a.at), us = S.users.filter(u => !u.deleted);
+  const reps = (isKaikei() ? [...S.kaikeiReports] : []).sort((a, b) => b.at - a.at), us = S.users.filter(u => !u.deleted && u.id !== S.auth.uid);
   return `<div class="card" style="margin-top:14px" id="kkRep"><h3>期間を選んで出力${isKaikei() ? '・確認' : ''}</h3>
     <div class="kkRow"><input type="date" id="kkFrom" value="${st.from}"> 〜 <input type="date" id="kkTo" value="${st.to}"></div>
     <div class="kkRow"><button data-kkset="month">表示中の月</button><button data-kkset="year">今年</button><button data-kkset="all">すべて</button></div>
@@ -2701,7 +2722,7 @@ function renderMembers(){
     if (canEdit && S.editUser === u.id) return userEditLi(u);
     const delBtn = canEdit ? `<span style="white-space:nowrap"><button data-eduser="${u.id}">編集</button><button class="danger" data-rmuser="${u.id}">削除</button></span>` : '';
     const reqs = requests().filter(r => r.u.id === u.id);
-    return `<li style="flex-wrap:wrap"><span>${esc(u.name)} <span class="meta">${info}${canEdit && mailOf(u) ? `・${esc(loginName(mailOf(u)))}` : ''}</span></span>${delBtn}
+    return `<li style="flex-wrap:wrap"><span>${esc(u.name)}${u.kaikei && isMaster() ? ' <span class="kkTag">会計係</span>' : ''} <span class="meta">${info}${canEdit && mailOf(u) ? `・${esc(loginName(mailOf(u)))}` : ''}</span></span>${delBtn}
       ${reqs.map(r => `<div style="width:100%" class="meta">⏳ ${esc(r.k.name)} の選択を申請中(${esc(takenBy(r.k.id).map(o => o.name).join('・') || 'なし')}さんが選択済み)
         ${isMaster() ? reqButtons(r) : ''}</div>`).join('')}</li>`;
   }).join('');
@@ -2718,11 +2739,13 @@ function renderMembers(){
       if (!name) { $('euMsg').textContent = 'お名前を入力してください'; return; }
       const dup = o && S.users.find(x => x.id !== u.id && x.famRel === o.key);
       if (dup) { $('euMsg').textContent = `${o.label} は ${dup.name}さんが選択済みです`; return; }
-      const patch = {notify:$('euNotify').checked, pushNotify:$('euPush').checked, ...(o ? famLink(o) : u.famRel ? {name, famRel:'', famKey:'', childIds:[], pendingChildIds:[], coachId:''} : {name})};
+      const kk = $('euKaikei').checked;
+      if (kk !== !!u.kaikei && !confirm(kk ? `${name} さんを会計係にしますか？\n会計・部費を見て編集できるようになります。` : `${name} さんを会計係から外しますか？\n会計・部費は見られなくなります(記録は消えません)。`)) return;
+      const patch = {notify:$('euNotify').checked, pushNotify:$('euPush').checked, ...(kk !== !!u.kaikei ? {kaikei:kk} : {}), ...(o ? famLink(o) : u.famRel ? {name, famRel:'', famKey:'', childIds:[], pendingChildIds:[], coachId:''} : {name})};
       try { await moveClaim(u.id, u.famKey || '', 'famKey' in patch ? patch.famKey : u.famKey || ''); }
       catch { $('euMsg').textContent = `${name} は他のアカウントが選択済みです`; return; }
       await store.update('users', u.id, patch);
-      log(`アカウント「${u.name}」を編集${u.name !== name ? `(→${name})` : ''}`);
+      log(`アカウント「${u.name}」を編集${u.name !== name ? `(→${name})` : ''}${kk !== !!u.kaikei ? (kk ? '(会計係に指定)' : '(会計係から外す)') : ''}`);
       S.editUser = null; renderMembers();
     };
   }
@@ -2730,7 +2753,7 @@ function renderMembers(){
   document.querySelectorAll('[data-rmuser]').forEach(b => b.onclick = async () => {
     const u = S.users.find(x => x.id === b.dataset.rmuser);
     if (!confirm(`${u.name} さんのアカウントを削除しますか？\n(このアカウントではログインできなくなります。同じメールアドレスと以前のパスワードで登録し直すことはできます)`)) return;
-    await store.update('users', u.id, {deleted:true, deletedAt:Date.now(), childIds:[], pendingChildIds:[], coachId:'', famRel:'', famKey:''});
+    await store.update('users', u.id, {deleted:true, deletedAt:Date.now(), childIds:[], pendingChildIds:[], coachId:'', famRel:'', famKey:'', kaikei:false});
     // 使用中の名前とメールアドレス(private)も消す → このアカウントではデータを読めなくなる
     if (u.famKey) await store.remove('claims', u.famKey).catch(() => {});
     await store.remove('private', u.id).catch(() => {});
@@ -2749,6 +2772,7 @@ function userEditLi(u){
     <div class="meta">家庭情報の名前を選ぶと、立場・子供が自動で設定されます。</div>
     <label><input type="checkbox" id="euNotify" style="width:auto" ${u.notify !== false ? 'checked' : ''}> 未回答の出欠があるとき、前日にメールでお知らせを受け取る</label>
     <label><input type="checkbox" id="euPush" style="width:auto" ${u.pushNotify !== false ? 'checked' : ''}> 引率・車出しが未回答のとき、回答期限の前日にスマホ通知を受け取る</label>
+    <label><input type="checkbox" id="euKaikei" style="width:auto" ${u.kaikei ? 'checked' : ''}> 会計係にする(会計・部費を見て編集できる)</label>
     <div class="actions"><button class="primary" id="euSave">保存</button><button id="euCancel">キャンセル</button></div>
     <div id="euMsg" class="meta" style="color:var(--ng)"></div></div></li>`;
 }
@@ -2759,7 +2783,7 @@ const siblingsOf = m => m.familyId ? kids().filter(k => k.id !== m.id && k.famil
 
 /* ---------- アカウント設定 ---------- */
 function renderSettings(){
-  if (isKaikei()) { $('rsHelp').textContent = '会計係のアカウントはメールを受け取れないため、Firebaseの管理画面でパスワードを再設定してください。'; $('rsSend').classList.add('hidden'); }
+  if (isKkAcct()) { $('rsHelp').textContent = '会計係のアカウントはメールを受け取れないため、Firebaseの管理画面でパスワードを再設定してください。'; $('rsSend').classList.add('hidden'); }
   const u = me(); if (!u) return;
   $('sEmail').textContent = (isMaster() ? 'マスター権限のアカウント：' : 'ログイン中のアカウント：') + loginName(u.email || S.auth.email);
   $('sName').value = u.name || '';
